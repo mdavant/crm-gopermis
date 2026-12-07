@@ -1,4 +1,5 @@
 import { importDocument, importPlan } from "../../../server/import";
+import { listClientFiles, uploadClientFile, setClientFileType } from "../../../server/client-files";
 import { generateClientDocument, generateRentalForBooking, listClientGeneratedDocuments } from "../../../server/generated-docs";
 import * as drive2 from "../../../server/drive-v2";
 import { NextResponse } from "next/server";
@@ -186,6 +187,30 @@ async function handle(
     if (path[0] === "clients" && path[2] === "generate" && path.length === 3 && isPost) {
       const u = await requireUser("documents.write");
       return NextResponse.json(await generateClientDocument(path[1], await json(), u.id), { status: 201 });
+    }
+    if (path[0] === "clients" && path[2] === "files" && path.length === 3) {
+      if (!isPost) {
+        const u = await requireUser("documents.read");
+        return NextResponse.json(await listClientFiles(path[1], u));
+      }
+      const u = await requireUser("documents.write");
+      const form = await req.formData();
+      const file = form.get("file");
+      if (!(file instanceof File)) throw new HttpError(400, "Fichier manquant.", "MISSING_FILE");
+      let replaceIds: unknown = [];
+      try {
+        replaceIds = JSON.parse(String(form.get("replaceIds") ?? "[]"));
+      } catch {
+        replaceIds = [];
+      }
+      return NextResponse.json(
+        await uploadClientFile(path[1], file, { docType: form.get("docType"), replaceIds }, u, clientIp),
+        { status: 201 },
+      );
+    }
+    if (path[0] === "clients" && path[2] === "files" && path[3] === "type" && path.length === 4 && isPost) {
+      const u = await requireUser("documents.write");
+      return NextResponse.json(await setClientFileType(path[1], await json(), u));
     }
     if (path[0] === "clients" && path[2] === "generated" && path.length === 3 && !isPost) {
       await requireUser("documents.read");

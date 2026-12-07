@@ -492,6 +492,8 @@ export async function deleteDocument(
       }
 
       await conn.execute("DELETE FROM documents WHERE id = ?", [documentId]);
+      // Si la pièce supprimée en remplaçait d'autres, la version précédente redevient la version actuelle.
+      await conn.execute("UPDATE documents SET replaced_at = NULL, replaced_by_id = NULL WHERE replaced_by_id = ?", [documentId]);
       await conn.execute(
         `INSERT INTO audit_logs (id, user_id, action, entity_type, entity_id, details, ip_address)
          VALUES (?, ?, 'document.deleted', 'document', ?, ?, ?)`,

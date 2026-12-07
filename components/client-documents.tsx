@@ -259,8 +259,8 @@ export function ClientDocuments({
     <section className="card span3 clientDocs">
       <div className="clientDocsHead">
         <div>
-          <h2>Documents</h2>
-          <small>Fiches de location et attestations d&apos;assurance générées pour cet élève.</small>
+          <h2>Fiches & attestations</h2>
+          <small>Générez la fiche de location ou l&apos;attestation d&apos;assurance de l&apos;élève.</small>
         </div>
         {canWrite && (
           <div className="clientDocsActions">

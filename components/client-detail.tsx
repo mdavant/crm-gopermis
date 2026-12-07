@@ -4,6 +4,7 @@ import { ArrowLeft, Plus, CheckCircle2, RotateCcw } from "lucide-react";
 import { categoryOf } from "../lib/client-categories";
 import { api, type Detail, type Catalog, type Booking } from "../lib/api-types";
 import { ClientDocuments, ClientHoursSummary } from "./client-documents";
+import { ClientFiles } from "./client-files";
 import { quote } from "../domain/pricing";
 import { Schedule } from "./schedule";
 import { ClientEditor } from "./client-editor";
@@ -153,6 +154,7 @@ export function ClientDetail({
       )}
       <div className="detailGrid">
         <ClientHoursSummary d={d} bookings={clientBookings} />
+        {(can("documents.read") || can("documents.write")) && <ClientFiles d={d} can={can} bookings={clientBookings} />}
         {(can("documents.read") || can("documents.write")) && (
           <ClientDocuments d={d} cat={cat} can={can} bookings={clientBookings} />
         )}

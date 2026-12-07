@@ -5,7 +5,7 @@ import * as drive2 from "../../../server/drive-v2";
 import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { authenticationStatus, loginAccount, registerAccount, logoutAccount, changePassword } from "../../../server/authentication";
-import { listClients, createClient, searchClients, updateClient, setClientCompletion } from "../../../server/clients";
+import { listClients, createClient, searchClients, updateClient, setClientCompletion, setClientsStatus } from "../../../server/clients";
 import { z, ZodError } from "zod";
 import {
   requireUser,
@@ -148,7 +148,7 @@ async function handle(
       await requireUser("clients.read");
       return NextResponse.json(await searchClients(Object.fromEntries(new URL(req.url).searchParams)));
     }
-    if (path[0]==="clients" && path[1]!=="delete" && path[1]!=="completion" && path.length===2 && isPost) {
+    if (path[0]==="clients" && path[1]!=="delete" && path[1]!=="completion" && path[1]!=="bulk-status" && path.length===2 && isPost) {
       const u=await requireUser("clients.write");
       return NextResponse.json(await updateClient(path[1],await json(),u.id));
     }
@@ -159,6 +159,13 @@ async function handle(
     if (route === "catalog/update" && isPost) {
       const u = await requireUser("catalog.write");
       return NextResponse.json(await updateCatalog(await json(), u.id));
+    }
+    if (route === "clients/bulk-status" && isPost) {
+      const body = await json(200000);
+      // Archiver ou sortir des archives demande le droit d'archivage.
+      const u = await requireUser(body?.target === "archived" ? "clients.archive" : "clients.write");
+      const canArchive = u.permissions.includes("clients.archive") || u.permissions.includes("admin.full");
+      return NextResponse.json(await setClientsStatus(body, u.id, canArchive));
     }
     if (route === "clients/completion" && isPost) {
       const u = await requireUser("clients.write");

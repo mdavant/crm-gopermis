@@ -1,5 +1,6 @@
 "use client";
-import React, { useState } from "react";
+import { createPortal } from "react-dom";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Users,
   Plus,
@@ -11,7 +12,7 @@ import {
 } from "lucide-react";
 import { api, type ClientRecord } from "../lib/api-types";
 import { CLIENT_CATEGORIES, categoryOf, isOngoing } from "../lib/client-categories";
-import { CheckCircle2, RotateCcw } from "lucide-react";
+import { CheckCircle2, RotateCcw, Archive, X, Check } from "lucide-react";
 import { useIsMobile } from "../lib/use-mobile";
 import { MobileTopBar } from "./mobile-shell";
 
@@ -47,6 +48,106 @@ export function ClientsView({
   );
   const countIn = (pred: (c: ClientRecord) => boolean) =>
     clients.filter((c) => inTab(c) && pred(c)).length;
+
+  /* ------------------------------------------------ Sélection multiple */
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [toast, setToast] = useState("");
+  const lastPicked = useRef<string | null>(null);
+  const press = useRef<{ t: ReturnType<typeof setTimeout> | null; fired: boolean }>({ t: null, fired: false });
+  const canMove = can("clients.write");
+  const canArchive = can("clients.archive");
+  useEffect(() => setSelected(new Set()), [filter, category, q]);
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(""), 3500);
+    return () => clearTimeout(t);
+  }, [toast]);
+  const picked = filteredClients.filter((c) => selected.has(c.id));
+  const allPicked = filteredClients.length > 0 && picked.length === filteredClients.length;
+  const togglePick = (c: ClientRecord, range = false) => {
+    const next = new Set(selected);
+    if (range && lastPicked.current) {
+      const a = filteredClients.findIndex((x) => x.id === lastPicked.current);
+      const b = filteredClients.findIndex((x) => x.id === c.id);
+      if (a >= 0 && b >= 0) for (let i = Math.min(a, b); i <= Math.max(a, b); i++) next.add(filteredClients[i].id);
+    } else if (next.has(c.id)) next.delete(c.id);
+    else next.add(c.id);
+    lastPicked.current = c.id;
+    setSelected(next);
+  };
+  const pickAll = (on: boolean) => setSelected(on ? new Set(filteredClients.map((c) => c.id)) : new Set());
+  const bulk = async (target: "ongoing" | "completed" | "archived") => {
+    const list = picked;
+    if (!list.length) return;
+    const n = list.length;
+    const label = target === "ongoing" ? "remettre en cours" : target === "completed" ? "passer en terminés" : "archiver";
+    if ((target === "archived" || n > 5) && !window.confirm(`${label.charAt(0).toUpperCase() + label.slice(1)} ${n} élève${n > 1 ? "s" : ""} ?`)) return;
+    setBusy(true);
+    setError("");
+    try {
+      const r = await api<{ changed: number }>("clients/bulk-status", { ids: list.map((c) => c.id), target });
+      setSelected(new Set());
+      await onRefresh();
+      const where = target === "ongoing" ? "en cours" : target === "completed" ? "dans les terminés" : "dans les archives";
+      setToast(`${r.changed} élève${r.changed > 1 ? "s" : ""} déplacé${r.changed > 1 ? "s" : ""} ${where}.`);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const allIn = (pred: (c: ClientRecord) => boolean) => picked.length > 0 && picked.every(pred);
+  const selectionBar = picked.length > 0 && typeof document !== "undefined" && createPortal(
+    <div className="selBar" role="toolbar" aria-label="Actions sur la sélection">
+      <button type="button" className="selClose" onClick={() => pickAll(false)} aria-label="Désélectionner">
+        <X size={16} />
+      </button>
+      <div className="selCount">
+        <strong>
+          {picked.length} sélectionné{picked.length > 1 ? "s" : ""}
+        </strong>
+        {!allPicked && (
+          <button type="button" onClick={() => pickAll(true)}>
+            Tout sélectionner ({filteredClients.length})
+          </button>
+        )}
+      </div>
+      <div className="selActions">
+        {canMove && (
+          <button type="button" disabled={busy || allIn((c) => isOngoing(c.status)) || (!canArchive && picked.some((c) => c.status === "Archivé"))} onClick={() => void bulk("ongoing")}>
+            <RotateCcw size={15} /> <span>En cours</span>
+          </button>
+        )}
+        {canMove && (
+          <button type="button" disabled={busy || allIn((c) => c.status === "Terminé") || (!canArchive && picked.some((c) => c.status === "Archivé"))} onClick={() => void bulk("completed")}>
+            <CheckCircle2 size={15} /> <span>Terminés</span>
+          </button>
+        )}
+        {canArchive && (
+          <button type="button" className="danger" disabled={busy || allIn((c) => c.status === "Archivé")} onClick={() => void bulk("archived")}>
+            <Archive size={15} /> <span>Archiver</span>
+          </button>
+        )}
+      </div>
+    </div>,
+    document.body,
+  );
+  const pressProps = (c: ClientRecord) => ({
+    onTouchStart: () => {
+      press.current.fired = false;
+      if (press.current.t) clearTimeout(press.current.t);
+      press.current.t = setTimeout(() => {
+        press.current.fired = true;
+        try {
+          navigator.vibrate?.(12);
+        } catch {}
+        setSelected((prev) => new Set(prev).add(c.id));
+        lastPicked.current = c.id;
+      }, 450);
+    },
+    onTouchMove: () => press.current.t && clearTimeout(press.current.t),
+    onTouchEnd: () => press.current.t && clearTimeout(press.current.t),
+  });
 
   const toggleCompletion = async (e: React.MouseEvent, c: ClientRecord) => {
     e.stopPropagation();
@@ -130,6 +231,11 @@ export function ClientsView({
           ))}
         </div>
         {error && <p className="genWarn error">{error}</p>}
+        {filteredClients.length > 0 && selected.size === 0 && canMove && (
+          <p className="mHintSel">Appui long ou touche l&apos;initiale pour sélectionner plusieurs élèves.</p>
+        )}
+        {selectionBar}
+        {toast && typeof document !== "undefined" && createPortal(<div className="dToast">{toast}</div>, document.body)}
         {filteredClients.length === 0 ? (
           <div className="mEmpty">
             <Users size={28} />
@@ -141,10 +247,36 @@ export function ClientsView({
               const cat = categoryOf(c.category);
               return (
                 <li key={c.id}>
-                  <div className="mClientRow" role="button" tabIndex={0} onClick={() => onSelectClient(c.id)}>
-                    <span className="mAvatar" style={{ ["--cat" as string]: cat?.color ?? "var(--acc)" }}>
-                      {c.first_name[0]}
-                      {c.last_name[0]}
+                  <div
+                    className={`mClientRow ${selected.has(c.id) ? "sel" : ""}`}
+                    role="button"
+                    tabIndex={0}
+                    {...pressProps(c)}
+                    onClick={() => {
+                      if (press.current.fired) {
+                        press.current.fired = false;
+                        return;
+                      }
+                      if (selected.size > 0) togglePick(c);
+                      else onSelectClient(c.id);
+                    }}
+                  >
+                    <span
+                      className="mAvatar"
+                      style={{ ["--cat" as string]: cat?.color ?? "var(--acc)" }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        togglePick(c);
+                      }}
+                    >
+                      {selected.has(c.id) ? (
+                        <Check size={18} />
+                      ) : (
+                        <>
+                          {c.first_name[0]}
+                          {c.last_name[0]}
+                        </>
+                      )}
                     </span>
                     <span className="mClientBody">
                       <strong>
@@ -172,6 +304,8 @@ export function ClientsView({
 
   return (
     <div className="clientsWorkspace">
+      {selectionBar}
+      {toast && typeof document !== "undefined" && createPortal(<div className="dToast">{toast}</div>, document.body)}
       {/* Top Header */}
       <div className="clientsHeader">
         <div>
@@ -283,6 +417,17 @@ export function ClientsView({
             <table className="clientsTable">
               <thead>
                 <tr>
+                  <th className="selCell">
+                    <input
+                      type="checkbox"
+                      aria-label="Tout sélectionner"
+                      checked={allPicked}
+                      ref={(el) => {
+                        if (el) el.indeterminate = picked.length > 0 && !allPicked;
+                      }}
+                      onChange={(e) => pickAll(e.target.checked)}
+                    />
+                  </th>
                   <th>Élève</th>
                   <th>Contact</th>
                   <th>Origine</th>
@@ -294,9 +439,21 @@ export function ClientsView({
                 {filteredClients.map((c) => (
                   <tr
                     key={c.id}
-                    className="clientRowItem"
-                    onClick={() => onSelectClient(c.id)}
+                    className={`clientRowItem ${selected.has(c.id) ? "sel" : ""}`}
+                    onClick={(e) => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey) return togglePick(c, e.shiftKey);
+                      onSelectClient(c.id);
+                    }}
                   >
+                    <td className="selCell" onClick={(e) => e.stopPropagation()}>
+                      <input
+                        type="checkbox"
+                        aria-label={`Sélectionner ${c.first_name} ${c.last_name}`}
+                        checked={selected.has(c.id)}
+                        onChange={() => {}}
+                        onClick={(e) => togglePick(c, e.shiftKey)}
+                      />
+                    </td>
                     <td>
                       <div className="clientInfoCell">
                         <div

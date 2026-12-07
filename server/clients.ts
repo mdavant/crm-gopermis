@@ -372,3 +372,51 @@ export async function setClientCompletion(raw: unknown, actor: string) {
     return { ok: true };
   });
 }
+
+
+/**
+ * Déplacement groupé d'élèves : en cours, terminés ou archivés, dans n'importe quel sens.
+ * Le statut d'avant (Prospect / Actif) est conservé pour pouvoir le restaurer.
+ */
+export async function setClientsStatus(raw: unknown, actor: string, canArchive = true) {
+  const x = z
+    .object({ ids: z.array(z.string().trim().min(1).max(64)).min(1).max(2000), target: z.enum(["ongoing", "completed", "archived"]) })
+    .parse(raw);
+  const ids = [...new Set(x.ids)];
+  if (!isMysqlMode()) {
+    const sql =
+      x.target === "completed"
+        ? "UPDATE client SET status='Terminé', version=version+1 WHERE id = ANY($1::uuid[]) AND status<>'Terminé'"
+        : x.target === "archived"
+          ? "UPDATE client SET status='Archivé', version=version+1 WHERE id = ANY($1::uuid[]) AND status<>'Archivé'"
+          : "UPDATE client SET status='Actif', version=version+1 WHERE id = ANY($1::uuid[]) AND status IN ('Terminé','Archivé')";
+    const r = await db().query(sql, [ids]);
+    return { ok: true, changed: r.rowCount ?? 0 };
+  }
+  return mysqlTransaction(async (conn) => {
+    const marks = ids.map(() => "?").join(",");
+    if (!canArchive) {
+      const [arch] = await conn.execute(`SELECT COUNT(*) AS n FROM clients WHERE id IN (${marks}) AND status = 'Archivé'`, ids);
+      if (Number((arch as { n: number }[])[0]?.n) > 0)
+        throw new HttpError(403, "Sortir des élèves des archives demande le droit d'archivage.", "FORBIDDEN");
+    }
+    const keep = "CASE WHEN status IN ('Prospect','Actif') THEN status ELSE status_before_completion END";
+    const sql =
+      x.target === "completed"
+        ? `UPDATE clients SET status_before_completion = ${keep}, status = 'Terminé', completed_at = UTC_TIMESTAMP(3), version = version + 1
+           WHERE id IN (${marks}) AND status <> 'Terminé'`
+        : x.target === "archived"
+          ? `UPDATE clients SET status_before_completion = ${keep}, status = 'Archivé', version = version + 1
+             WHERE id IN (${marks}) AND status <> 'Archivé'`
+          : `UPDATE clients SET status = CASE WHEN status_before_completion IN ('Prospect','Actif') THEN status_before_completion ELSE 'Actif' END,
+               status_before_completion = NULL, completed_at = NULL, version = version + 1
+             WHERE id IN (${marks}) AND status IN ('Terminé','Archivé')`;
+    const [res] = await conn.execute(sql, ids);
+    const changed = (res as { affectedRows?: number }).affectedRows ?? 0;
+    await conn.execute(
+      `INSERT INTO audit_logs (id, user_id, action, entity_type, entity_id, details) VALUES (?, ?, ?, 'client', 'bulk', ?)`,
+      [randomUUID(), actor, `clients.bulk.${x.target}`, JSON.stringify({ ids, changed })],
+    );
+    return { ok: true, changed };
+  });
+}

@@ -2018,3 +2018,67 @@ header.dHead { height: auto; min-height: 44px; background: transparent; backdrop
   .selActions { flex: 1 1 100%; }
   .selActions button { flex: 1; flex-direction: row; gap: 7px; height: 44px; font-size: 13px; justify-content: center; }
 }
+
+/* ==========================================================================
+   Planification : type d'heure
+   ========================================================================== */
+.hourTypeHint { font-style: normal; font-weight: 600; color: #a08880; margin-left: 6px; text-transform: none; letter-spacing: 0; }
+.hourTypeChips { display: flex; flex-wrap: wrap; gap: 8px; }
+.hourTypeChip {
+  border: 1px solid rgba(43,29,26,.1); background: rgba(255,255,255,.7); color: #4a3530;
+  height: 38px; padding: 0 14px; border-radius: 999px; font: 700 13px var(--font-main); cursor: pointer;
+  transition: background .18s, color .18s, border-color .18s, transform .18s;
+}
+.hourTypeChip:hover { border-color: color-mix(in oklab, var(--acc) 40%, transparent); }
+.hourTypeChip.active { background: var(--acc); border-color: var(--acc); color: #fff; box-shadow: 0 8px 18px -10px var(--acc); }
+.hourTypeChip.exam.active { background: #f59e0b; border-color: #f59e0b; box-shadow: 0 8px 18px -10px #f59e0b; }
+.hourTypeChip:active { transform: scale(.97); }
+.bookingHourType { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 12px 0 4px; padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,.55); font-size: 13px; font-weight: 700; color: #6b5550; }
+.bookingHourType select { width: auto; min-width: 190px; height: 36px; }
+@media (max-width: 760px) {
+  .hourTypeChips { gap: 6px; }
+  .hourTypeChip { height: 40px; padding: 0 12px; font-size: 13px; }
+}
+.hourTypeChips .hourTypeChip { background: rgba(255,255,255,.75) !important; color: #4a3530 !important; box-shadow: none !important; }
+.hourTypeChips .hourTypeChip.active { background: var(--acc) !important; border-color: var(--acc) !important; color: #fff !important; box-shadow: 0 8px 18px -10px var(--acc) !important; }
+.hourTypeChips .hourTypeChip.exam.active { background: #f59e0b !important; border-color: #f59e0b !important; box-shadow: 0 8px 18px -10px #f59e0b !important; }
+
+/* ==========================================================================
+   Profil — connexion Claude Code (MCP)
+   ========================================================================== */
+.mcpCard { margin-top: 18px; display: flex; flex-direction: column; gap: 14px; }
+.mcpCard .helperText strong { color: #2b1d1a; }
+.mcpForm { display: flex; flex-direction: column; gap: 12px; max-width: 640px; }
+.mcpScope { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.mcpScope button {
+  display: flex; gap: 10px; align-items: flex-start; text-align: left; padding: 12px 14px; border-radius: 16px;
+  border: 1px solid rgba(43,29,26,.1); background: rgba(255,255,255,.6) !important; color: #4a3530 !important; cursor: pointer;
+  box-shadow: none !important; font: inherit; height: auto;
+}
+.mcpScope button svg { flex: none; margin-top: 2px; }
+.mcpScope button span { display: flex; flex-direction: column; gap: 2px; }
+.mcpScope button strong { font-size: 14px; }
+.mcpScope button small { font-size: 12px; color: #8a726c; font-weight: 600; }
+.mcpScope button.active { border-color: var(--acc); background: color-mix(in oklab, var(--acc) 10%, #fff) !important; color: #2b1d1a !important; }
+.mcpScope button.active svg { color: var(--acc); }
+.mcpCreated { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.mcpWarn { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 10px 12px; border-radius: 12px; background: #fff4e0; color: #8a5300; font-size: 13px; font-weight: 600; }
+.mcpCode { display: flex; gap: 8px; align-items: center; width: 100%; }
+.mcpCode code {
+  flex: 1; min-width: 0; padding: 10px 12px; border-radius: 12px; background: #2b1d1a; color: #fbe9e4;
+  font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-x: auto; white-space: nowrap;
+}
+.mcpCopy { flex: none; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.mcpDetails { width: 100%; }
+.mcpDetails summary { cursor: pointer; font-size: 13px; font-weight: 700; color: #8a726c; margin-bottom: 8px; }
+.mcpDetails .mcpCode + .mcpCode { margin-top: 8px; }
+.mcpList { display: flex; flex-direction: column; gap: 8px; }
+.mcpToken { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,.55); border: 1px solid rgba(43,29,26,.06); }
+.mcpTokenMain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; color: #8a726c; }
+.mcpTokenMain strong { font-size: 14px; color: #2b1d1a; }
+.mcpError { margin: 0; color: #c62828; font-weight: 600; font-size: 13px; }
+.mcpRevoked { margin: 0; }
+@media (max-width: 760px) {
+  .mcpScope { grid-template-columns: 1fr; }
+  .mcpCode { flex-direction: column; align-items: stretch; }
+}

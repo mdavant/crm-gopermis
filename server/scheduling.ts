@@ -9,6 +9,7 @@ import { splitFullName } from "./accounts.mjs";
 import { HttpError } from "./auth";
 import { eligibleCompanion } from "../domain/pricing";
 import { sessionMinutes, parisDate } from "../domain/scheduling";
+import { HOUR_TYPE_IDS, isExamHourType } from "../lib/hour-types";
 
 const instant = z.iso.datetime({ offset: true });
 const interval = z.object({ startsAt: instant, endsAt: instant });
@@ -693,6 +694,7 @@ export async function listBookings(
     }
     // Sans filtre : séances des 6 derniers mois et à venir (évite de tronquer les plus récentes).
     if (!conds.length) conds.push("b.end_at >= (UTC_TIMESTAMP() - INTERVAL 180 DAY)");
+    conds.push("b.status <> 'cancelled'");
     const where = conds.length ? `WHERE ${conds.join(" AND ")}` : "";
     const rows = (await mysqlQuery(
       `SELECT b.*, b.start_at AS starts_at, b.end_at AS ends_at,
@@ -969,6 +971,136 @@ export async function createBooking(
   } catch (e) {
     conflict(e);
   }
+}
+
+const directBookingInput = bookingInput.extend({
+  clientId: z.uuid(),
+  hourType: z.enum(HOUR_TYPE_IDS),
+});
+
+/**
+ * Planifie une séance directement pour un élève, sans prestation préalable.
+ * Le type d'heure est choisi à la planification ; si l'élève a une prestation active compatible
+ * (même modèle de véhicule et même encadrement), la séance y est rattachée pour le suivi des heures.
+ */
+export async function createDirectBooking(raw: unknown, actor: string) {
+  const x = directBookingInput.parse(raw);
+  let minutes: number;
+  try {
+    minutes = sessionMinutes(x.startsAt, x.endsAt);
+  } catch (e) {
+    throw new HttpError(422, (e as Error).message);
+  }
+  if (!isMysqlMode()) throw new HttpError(501, "Planification directe disponible uniquement avec MySQL.");
+  const startD = new Date(x.startsAt);
+  const endD = new Date(x.endsAt);
+  const support = x.instructorId ? "GoPermis" : "Personnel";
+
+  return mysqlTransaction(async (conn) => {
+    const [prev] = await conn.execute("SELECT *, start_at AS starts_at, end_at AS ends_at FROM bookings WHERE request_id = ? LIMIT 1", [x.requestId]);
+    if (Array.isArray(prev) && prev.length > 0) return prev[0];
+
+    const [clRows] = await conn.execute("SELECT id, status FROM clients WHERE id = ? FOR UPDATE", [x.clientId]);
+    const clientRow = (clRows as Array<{ id: string; status: string }>)[0];
+    if (!clientRow) throw new HttpError(404, "Élève introuvable");
+    if (clientRow.status === "Archivé") throw new HttpError(422, "Cet élève est archivé : remettez-le en cours avant de planifier.");
+
+    const [vRows] = await conn.execute("SELECT id, model_id, active FROM vehicles WHERE id = ? FOR UPDATE", [x.vehicleId]);
+    const vehicleRow = (vRows as Array<{ id: string; model_id: string; active: number }>)[0];
+    if (!vehicleRow || !vehicleRow.active) throw new HttpError(422, "Véhicule introuvable ou archivé");
+
+    if (support === "GoPermis") {
+      if (x.companionName || x.companionLicenseDate) throw new HttpError(422, "Choisissez un moniteur ou un accompagnateur, pas les deux.");
+      const [iRows] = await conn.execute("SELECT id, active FROM instructors WHERE id = ? FOR UPDATE", [x.instructorId]);
+      const inst = (iRows as Array<{ id: string; active: number }>)[0];
+      if (!inst || !inst.active) throw new HttpError(422, "Moniteur introuvable ou archivé");
+    } else {
+      if (vehicleRow.model_id === "rs3") throw new HttpError(422, "Ce véhicule exige un moniteur GoPermis.");
+      if (!x.companionName || !x.companionLicenseDate || !eligibleCompanion(x.companionLicenseDate, parisDate(x.startsAt)))
+        throw new HttpError(422, "Accompagnateur personnel : nom et permis de cinq ans révolus requis au jour de la séance");
+    }
+
+    await mysqlCheckOverlap(conn, "client", clientRow.id, startD, endD);
+    await mysqlCheckOverlap(conn, "vehicle", x.vehicleId, startD, endD);
+    if (x.instructorId) await mysqlCheckOverlap(conn, "instructor", x.instructorId, startD, endD);
+
+    // Rattachement facultatif à une prestation active compatible (suivi des heures achetées).
+    const [svcRows] = await conn.execute(
+      "SELECT id, price_snapshot FROM services WHERE client_id = ? AND status = 'Active' ORDER BY created_at DESC",
+      [clientRow.id],
+    );
+    let serviceId: string | null = null;
+    for (const s of svcRows as Array<{ id: string; price_snapshot: unknown }>) {
+      const snap = (typeof s.price_snapshot === "string" ? JSON.parse(s.price_snapshot) : s.price_snapshot) as { model?: string; support?: string };
+      if (snap?.model === vehicleRow.model_id && snap?.support === support) {
+        serviceId = s.id;
+        break;
+      }
+    }
+
+    const bookingId = randomUUID();
+    await conn.execute(
+      `INSERT INTO bookings
+       (id, service_id, client_id, vehicle_id, instructor_id, start_at, end_at, minutes, status, hour_type, session_kind, companion_name, companion_license_date, request_id, created_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'confirmed', ?, ?, ?, ?, ?, ?)`,
+      [
+        bookingId, serviceId, clientRow.id, x.vehicleId, x.instructorId, startD, endD, minutes,
+        x.hourType, isExamHourType(x.hourType) ? "exam" : null,
+        x.companionName ?? null, x.companionLicenseDate ?? null, x.requestId, actor,
+      ],
+    );
+    await conn.execute(
+      `INSERT INTO audit_logs (id, user_id, action, entity_type, entity_id, details) VALUES (?, ?, 'booking.confirmed', 'booking', ?, ?)`,
+      [randomUUID(), actor, bookingId, JSON.stringify({ clientId: clientRow.id, hourType: x.hourType, serviceId })],
+    );
+    const [created] = await conn.execute("SELECT *, start_at AS starts_at, end_at AS ends_at FROM bookings WHERE id = ?", [bookingId]);
+    return (created as Record<string, unknown>[])[0];
+  });
+}
+
+/** Change le type d'heure d'une séance déjà planifiée. */
+export async function setBookingHourType(id: string, raw: unknown, actor: string) {
+  z.uuid().parse(id);
+  const { hourType } = z.object({ hourType: z.enum(HOUR_TYPE_IDS) }).parse(raw);
+  if (!isMysqlMode()) {
+    await db().query("UPDATE booking SET hour_type=$1 WHERE id=$2", [hourType, id]);
+    return { ok: true };
+  }
+  return mysqlTransaction(async (conn) => {
+    const [res] = await conn.execute(
+      `UPDATE bookings SET hour_type = ?,
+         session_kind = CASE WHEN ? THEN 'exam' WHEN session_kind = 'exam' THEN NULL ELSE session_kind END
+       WHERE id = ?`,
+      [hourType, isExamHourType(hourType) ? 1 : 0, id],
+    );
+    if (!(res as { affectedRows?: number }).affectedRows) throw new HttpError(404, "Séance introuvable");
+    await conn.execute(
+      `INSERT INTO audit_logs (id, user_id, action, entity_type, entity_id, details) VALUES (?, ?, 'booking.hour_type', 'booking', ?, ?)`,
+      [randomUUID(), actor, id, JSON.stringify({ hourType })],
+    );
+    return { ok: true };
+  });
+}
+
+/** Annule une séance prévue (les séances déjà réalisées ne peuvent pas être annulées). */
+export async function cancelBooking(id: string, raw: unknown, actor: string) {
+  z.uuid().parse(id);
+  const { reason } = z.object({ reason: z.string().trim().max(500).optional() }).parse(raw ?? {});
+  if (!isMysqlMode()) throw new HttpError(501, "Annulation disponible uniquement avec MySQL.");
+  return mysqlTransaction(async (conn) => {
+    const [rows] = await conn.execute("SELECT id, status, notes FROM bookings WHERE id = ? FOR UPDATE", [id]);
+    const b = (rows as Array<{ id: string; status: string; notes: string | null }>)[0];
+    if (!b) throw new HttpError(404, "Séance introuvable");
+    if (b.status === "completed") throw new HttpError(422, "Séance déjà réalisée : elle ne peut pas être annulée.");
+    if (b.status === "cancelled") return { ok: true, alreadyCancelled: true };
+    const note = reason ? [b.notes, `Annulée : ${reason}`].filter(Boolean).join("\n") : b.notes;
+    await conn.execute("UPDATE bookings SET status = 'cancelled', notes = ? WHERE id = ?", [note ?? null, id]);
+    await conn.execute(
+      `INSERT INTO audit_logs (id, user_id, action, entity_type, entity_id, details) VALUES (?, ?, 'booking.cancelled', 'booking', ?, ?)`,
+      [randomUUID(), actor, id, JSON.stringify({ reason: reason ?? null })],
+    );
+    return { ok: true };
+  });
 }
 
 export async function completeBooking(id: string, actor: string) {

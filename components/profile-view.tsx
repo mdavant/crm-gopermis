@@ -3,6 +3,7 @@ import React, { useState } from "react";
 import { Shield, KeyRound, CheckCircle2, AlertCircle, LogOut } from "lucide-react";
 import { api, type User } from "../lib/api-types";
 import { AccentPicker } from "./command-palette";
+import { McpAccess } from "./mcp-access";
 
 interface ProfileViewProps {
   user: User;
@@ -175,6 +176,7 @@ export function ProfileView({ user, onUserUpdate, onLogout }: ProfileViewProps) 
           </button>
         </div>
       </div>
+      <McpAccess />
     </div>
   );
 }

@@ -39,7 +39,9 @@ export async function sessionToken() {
   return (await cookies()).get("gopermis_session")?.value;
 }
 
-export async function clientIpAddress(request?: Request): Promise<string | null> {
+export async function clientIpAddress(
+  request?: Request,
+): Promise<string | null> {
   try {
     const hdrs = request ? request.headers : await headers();
     const fwd = hdrs.get("x-forwarded-for");
@@ -55,19 +57,28 @@ export async function clientIpAddress(request?: Request): Promise<string | null>
 function expandPermissionAliases(perms: Set<string>) {
   if (perms.has("admin.full")) {
     for (const p of ALL_PERMISSIONS) perms.add(p.key);
-    for (const p of ["clients.view", "clients.create", "clients.edit", "planning.create", "catalog.edit", "drive.all"])
+    for (const p of [
+      "clients.view",
+      "clients.create",
+      "clients.edit",
+      "planning.create",
+      "catalog.edit",
+      "drive.all",
+    ])
       perms.add(p);
     perms.delete("planning.own_only");
   }
   // Anciens noms de permission (comptes créés avant le catalogue détaillé).
   if (perms.has("clients.view")) perms.add("clients.read");
-  if (perms.has("clients.edit") || perms.has("clients.create")) perms.add("clients.write");
+  if (perms.has("clients.edit") || perms.has("clients.create"))
+    perms.add("clients.write");
   if (perms.has("planning.create")) {
     perms.add("schedule.read");
     perms.add("schedule.write");
   }
   if (perms.has("catalog.edit")) perms.add("catalog.write");
-  if (perms.has("drive.all")) for (const p of ["drive.read", "drive.write", "drive.delete"]) perms.add(p);
+  if (perms.has("drive.all"))
+    for (const p of ["drive.read", "drive.write", "drive.delete"]) perms.add(p);
   // Dépendances : un sous-accès implique son accès parent.
   for (const p of ALL_PERMISSIONS)
     if (perms.has(p.key)) for (const r of p.requires ?? []) perms.add(r);
@@ -104,39 +115,7 @@ async function loadUser(permission?: string): Promise<AuthenticatedUser> {
 
     const u = userRows[0];
     if (!u) throw new HttpError(401, "Session expirée", "SESSION_EXPIRED");
-
-    const userId = String(u.id);
-    const role = String(u.role || "staff");
-    const roles = role === "admin" ? ["admin", "technical_admin"] : [role];
-
-    // Les accès sont ceux cochés pour la personne dans le panel admin ;
-    // le rôle « admin » garde toujours l'accès complet.
-    const permRows = (await mysqlQuery(
-      "SELECT permission_name FROM user_permissions WHERE user_id = ?",
-      [userId],
-    )) as Record<string, unknown>[];
-
-    const permSet = new Set<string>(
-      permRows.map((r) => String(r.permission_name)),
-    );
-    if (role === "admin") permSet.add("admin.full");
-    expandPermissionAliases(permSet);
-    const permissions = Array.from(permSet);
-
-    if (permission && !permSet.has("admin.full") && !permSet.has(permission)) {
-      throw new HttpError(403, "Permission insuffisante", "FORBIDDEN");
-    }
-
-    return {
-      id: userId,
-      name: String(u.name),
-      firstName: String(u.first_name || ""),
-      lastName: String(u.last_name || ""),
-      email: String(u.email),
-      permissions,
-      roles,
-      mustChangePassword: Boolean(Number(u.must_change_password)),
-    };
+    return mysqlUserWithPermissions(u, permission);
   }
 
   const result = await db().query(
@@ -219,4 +198,43 @@ export function checkOrigin(request: Request) {
     "Origine refusée. Ouvrez le CRM depuis son adresse autorisée.",
     "ORIGIN_REJECTED",
   );
+}
+
+/** Construit l'utilisateur authentifié (MySQL) et ses accès à partir de sa ligne `users`. */
+export async function mysqlUserWithPermissions(
+  u: Record<string, unknown>,
+  permission?: string,
+): Promise<AuthenticatedUser> {
+  const userId = String(u.id);
+  const role = String(u.role || "staff");
+  const roles = role === "admin" ? ["admin", "technical_admin"] : [role];
+
+  // Les accès sont ceux cochés pour la personne dans le panel admin ;
+  // le rôle « admin » garde toujours l'accès complet.
+  const permRows = (await mysqlQuery(
+    "SELECT permission_name FROM user_permissions WHERE user_id = ?",
+    [userId],
+  )) as Record<string, unknown>[];
+
+  const permSet = new Set<string>(
+    permRows.map((r) => String(r.permission_name)),
+  );
+  if (role === "admin") permSet.add("admin.full");
+  expandPermissionAliases(permSet);
+  const permissions = Array.from(permSet);
+
+  if (permission && !permSet.has("admin.full") && !permSet.has(permission)) {
+    throw new HttpError(403, "Permission insuffisante", "FORBIDDEN");
+  }
+
+  return {
+    id: userId,
+    name: String(u.name),
+    firstName: String(u.first_name || ""),
+    lastName: String(u.last_name || ""),
+    email: String(u.email),
+    permissions,
+    roles,
+    mustChangePassword: Boolean(Number(u.must_change_password)),
+  };
 }

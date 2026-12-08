@@ -44,10 +44,13 @@ import {
   releaseBlock,
   listBookings,
   createBooking,
+  createDirectBooking,
+  setBookingHourType,
   completeBooking,
   instructorIdForUser,
 } from "../../../server/scheduling";
 import { setupStatus, setupAccount } from "../../../server/setup";
+import { createApiToken, listApiTokens, revokeApiToken } from "../../../server/api-tokens";
 import {
   listDriveItems,
   createFolder,
@@ -120,6 +123,16 @@ async function handle(
       const me = await requireUser(undefined, { allowPendingPassword: true });
       return NextResponse.json({ ...me, instructorId: await instructorIdForUser(me) });
     }
+    if (route === "me/api-tokens") {
+      const u = await requireUser();
+      return isPost
+        ? NextResponse.json(await createApiToken(u, await json()), { status: 201 })
+        : NextResponse.json(await listApiTokens(u));
+    }
+    if (route === "me/api-tokens/revoke" && isPost) {
+      const u = await requireUser();
+      return NextResponse.json(await revokeApiToken(u, await json()));
+    }
     if (route === "me/update" && isPost) {
       const u = await requireUser();
       const body = z.object({ name:z.string().trim().min(1).max(150), password:z.string().min(14).max(256).optional(), currentPassword:z.string().max(256).optional() }).strict().parse(await json());
@@ -186,6 +199,14 @@ async function handle(
           : await listClients(new URL(req.url).searchParams.get("q") ?? ""),
         { status: isPost ? 201 : 200 },
       );
+    }
+    if (route === "bookings/create" && isPost) {
+      const u = await requireUser("schedule.write");
+      return NextResponse.json(await createDirectBooking(await json(), u.id), { status: 201 });
+    }
+    if (path[0] === "bookings" && path[2] === "hour-type" && path.length === 3 && isPost) {
+      const u = await requireUser("schedule.write");
+      return NextResponse.json(await setBookingHourType(path[1], await json(), u.id));
     }
     if (path[0] === "bookings" && path[2] === "rental" && path.length === 3 && isPost) {
       const u = await requireUser("documents.write");

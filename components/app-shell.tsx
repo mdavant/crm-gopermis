@@ -44,7 +44,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const isDark = theme === "dark";
 
-  if (pathname === "/") return <>{children}</>;
+  if (pathname === "/" || pathname === "/mcp/authorize") return <>{children}</>;
 
   if (loading) {
     return (

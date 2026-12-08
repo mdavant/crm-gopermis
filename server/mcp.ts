@@ -491,7 +491,7 @@ const tools: Tool[] = [
           neph: x.neph ?? "",
           category: x.categorie ?? "",
           notes: x.notes,
-          source: "Claude (MCP)",
+          source: u.tokenProvider === "chatgpt" ? "ChatGPT (MCP)" : "Claude (MCP)",
         },
         u.id,
       )) as Json;
@@ -757,12 +757,17 @@ export async function callTool(name: string, args: unknown, u: ApiTokenUser) {
 type RpcRequest = { jsonrpc?: string; id?: string | number | null; method?: string; params?: Json };
 
 /** Traite un message JSON-RPC ; renvoie `null` pour une notification (pas de réponse). */
-export async function handleRpc(msg: RpcRequest, u: ApiTokenUser): Promise<Json | null> {
-  const isNotification = msg.id === undefined || msg.id === null;
+export async function handleRpc(input: unknown, u: ApiTokenUser): Promise<Json | null> {
+  const msg: RpcRequest = input && typeof input === "object" && !Array.isArray(input) ? input as RpcRequest : {};
+  const isNotification = msg.id === undefined;
   const reply = (result: unknown) => ({ jsonrpc: "2.0", id: msg.id, result });
   const fail = (code: number, message: string) => ({ jsonrpc: "2.0", id: msg.id ?? null, error: { code, message } });
   if (msg?.jsonrpc !== "2.0" || typeof msg.method !== "string") return fail(-32600, "Requête JSON-RPC invalide");
+  if (msg.id !== undefined && msg.id !== null && typeof msg.id !== "string" && typeof msg.id !== "number")
+    return { jsonrpc: "2.0", id: null, error: { code: -32600, message: "Identifiant JSON-RPC invalide" } };
   if (isNotification) return null;
+  if (msg.params !== undefined && (!msg.params || typeof msg.params !== "object" || Array.isArray(msg.params)))
+    return fail(-32602, "Paramètres JSON-RPC invalides");
   switch (msg.method) {
     case "initialize": {
       const asked = String(msg.params?.protocolVersion ?? "");

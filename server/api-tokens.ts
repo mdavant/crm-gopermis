@@ -6,7 +6,7 @@ import { HttpError, digest, mysqlUserWithPermissions, type AuthenticatedUser } f
 /** Préfixe des jetons personnels : repérable dans un fichier de configuration ou un scanner de secrets. */
 export const TOKEN_PREFIX = "gpk_";
 export type TokenScope = "read" | "write";
-export type ApiTokenUser = AuthenticatedUser & { tokenScope: TokenScope; tokenId: string };
+export type ApiTokenUser = AuthenticatedUser & { tokenScope: TokenScope; tokenId: string; tokenProvider?: "chatgpt" };
 
 function requireMysql() {
   if (!isMysqlMode()) throw new HttpError(501, "Les jetons d'accès nécessitent la base MySQL.");
@@ -44,8 +44,11 @@ export async function createApiToken(user: AuthenticatedUser, raw: unknown) {
 export async function listApiTokens(user: AuthenticatedUser) {
   requireMysql();
   return mysqlQuery(
-    `SELECT id, name, token_hint, scope, created_at, expires_at, last_used_at, revoked_at
-     FROM api_tokens WHERE user_id = ? ORDER BY revoked_at IS NULL DESC, created_at DESC LIMIT 100`,
+    `SELECT t.id, t.name, t.token_hint, t.scope, t.created_at,
+            COALESCE(g.expires_at, t.expires_at) AS expires_at, t.last_used_at, t.revoked_at,
+            CASE WHEN g.token_id IS NULL THEN 'personal' ELSE 'oauth' END AS connection_type
+     FROM api_tokens t LEFT JOIN mcp_oauth_grants g ON g.token_id = t.id
+     WHERE t.user_id = ? ORDER BY t.revoked_at IS NULL DESC, t.created_at DESC LIMIT 100`,
     [user.id],
   );
 }
@@ -70,6 +73,11 @@ export async function userFromApiToken(authorization: string | null): Promise<Ap
   const token = authorization?.match(/^Bearer\s+(\S+)$/i)?.[1];
   if (!token || !token.startsWith(TOKEN_PREFIX))
     throw new HttpError(401, "Jeton d'accès manquant. Créez-en un dans Profil → Connexion Claude Code.", "AUTH_REQUIRED");
+  return loadApiTokenUser(token);
+}
+
+/** Chargement commun, après validation du type de jeton par son authentificateur. */
+export async function loadApiTokenUser(token: string): Promise<ApiTokenUser> {
   requireMysql();
   const rows = (await mysqlQuery(
     `SELECT t.id AS token_id, t.scope, u.id, u.first_name, u.last_name, u.name, u.email, u.role, u.must_change_password

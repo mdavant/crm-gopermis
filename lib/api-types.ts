@@ -68,6 +68,7 @@ export type ServiceRecord = {
   };
 };
 export type Detail = {
+  lastHourType?: string | null;
   client: ClientRecord;
   services: ServiceRecord[];
   ledger: {
@@ -150,6 +151,7 @@ export type Booking = {
   service_type?: string | null;
   rental_document_id?: string | null;
   session_kind?: string | null;
+  hour_type?: string | null;
   notes?: string | null;
   first_name: string;
   last_name: string;

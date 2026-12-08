@@ -187,7 +187,12 @@ export async function detail(
         : Promise.resolve([]),
     ]);
 
+    const last = (await mysqlQuery(
+      "SELECT hour_type FROM bookings WHERE client_id = ? AND hour_type IS NOT NULL ORDER BY created_at DESC LIMIT 1",
+      [id],
+    )) as { hour_type: string }[];
     return {
+      lastHourType: last[0]?.hour_type ?? null,
       client: clientRows[0],
       services: (services as Record<string, unknown>[]).map((s) => ({
         ...s,

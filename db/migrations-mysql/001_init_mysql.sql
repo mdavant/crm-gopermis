@@ -223,6 +223,7 @@ CREATE TABLE IF NOT EXISTS bookings (
   status ENUM('confirmed', 'completed', 'cancelled') NOT NULL DEFAULT 'confirmed',
   notes TEXT NULL,
   session_kind VARCHAR(20) NULL,
+  hour_type VARCHAR(30) NULL,
   import_ref VARCHAR(120) NULL,
   companion_name VARCHAR(150) NULL,
   companion_license_date DATE NULL,

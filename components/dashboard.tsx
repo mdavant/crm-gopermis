@@ -458,7 +458,7 @@ function MobileHome({
   const hour = now.getHours();
   const hello = hour < 5 || hour >= 18 ? "Bonsoir" : "Bonjour";
   const colorOf = (b: Booking) => {
-    if (b.service_type === "exam" || b.session_kind === "exam") return resources?.planningColors?.exam ?? "#f59e0b";
+    if (b.service_type === "exam" || b.session_kind === "exam" || b.hour_type === "examen-permis" || b.hour_type === "examen-vtc") return resources?.planningColors?.exam ?? "#f59e0b";
     if (!b.instructor_id) return resources?.planningColors?.companion ?? "#0ea5e9";
     const list = resources?.instructors ?? [];
     return list.find((i) => i.id === b.instructor_id)?.color || b.instructor_color || "var(--acc)";

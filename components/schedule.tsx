@@ -12,6 +12,7 @@ import { useIsMobile } from "../lib/use-mobile";
 import { createPortal } from "react-dom";
 import { useApp } from "./app-context";
 import { MobileTopBar } from "./mobile-shell";
+import { HOUR_TYPES, defaultHourType, hourTypeOf, isExamHourType, type HourTypeId } from "../lib/hour-types";
 import {
   ChevronLeft,
   ChevronRight,
@@ -175,8 +176,8 @@ export function Schedule({
   const [prefilledSlot, setPrefilledSlot] = useState<{ date: string; hour: number } | null>(null);
   const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
   const [selectedClientId, setSelectedClientId] = useState<string>(detail?.client.id ?? "");
-  const [clientDetailData, setClientDetailData] = useState<Detail | null>(detail ?? null);
-  const [selectedServiceId, setSelectedServiceId] = useState<string>("");
+  const [hourType, setHourType] = useState<HourTypeId>("complementaire");
+  const [hourTypeSource, setHourTypeSource] = useState<"last" | "category" | "manual">("category");
 
   // Formula wizard states in Booking modal
   const [selectedVehicleId, setSelectedVehicleId] = useState("");
@@ -212,27 +213,22 @@ export function Schedule({
     if (diff < -50 || diff > 110) setWindowAnchor(new Date(currentDate));
   }, [currentDate, windowAnchor]);
 
-  // When client selection changes in modal, load their active services
+  // À l'ouverture du formulaire : charge l'élève et reprend le dernier type d'heure utilisé.
   useEffect(() => {
-    if (!selectedClientId) {
-      setClientDetailData(null);
-      setSelectedServiceId("");
-      return;
-    }
-    if (detail && detail.client.id === selectedClientId) {
-      setClientDetailData(detail);
-      const active = detail.services.find((s) => s.status === "Active");
-      if (active) setSelectedServiceId(active.id);
-      return;
-    }
+    if (!bookingModalOpen || !selectedClientId) return;
+    let alive = true;
     api<Detail>("clients/" + selectedClientId)
       .then((d) => {
-        setClientDetailData(d);
-        const active = d.services.find((s) => s.status === "Active");
-        if (active) setSelectedServiceId(active.id);
+        if (!alive) return;
+        const last = hourTypeOf(d.lastHourType);
+        setHourType(last ? last.id : defaultHourType(d.client.category));
+        setHourTypeSource(last ? "last" : "category");
       })
       .catch((e) => setError((e as Error).message));
-  }, [selectedClientId, detail]);
+    return () => {
+      alive = false;
+    };
+  }, [selectedClientId, bookingModalOpen]);
 
   // Calculate days for the currently viewed week (Monday to Sunday)
   const weekDays = useMemo(() => {
@@ -337,7 +333,7 @@ export function Schedule({
     if (i < 0) return null;
     return list[i].color || INSTRUCTOR_FALLBACK_COLORS[i % INSTRUCTOR_FALLBACK_COLORS.length];
   };
-  const isExam = (b: Booking) => b.service_type === "exam" || b.session_kind === "exam";
+  const isExam = (b: Booking) => b.service_type === "exam" || b.session_kind === "exam" || isExamHourType(b.hour_type);
   const colorFor = (b: Booking) =>
     isExam(b)
       ? planningColors.exam
@@ -432,15 +428,17 @@ export function Schedule({
     });
   };
 
-  async function perform(fn: () => Promise<unknown>, success: string) {
+  async function perform(fn: () => Promise<unknown>, success: string, close = true) {
     setBusy(true);
     setError("");
     setMessage("");
     try {
       await fn();
       setMessage(success);
-      setBookingModalOpen(false);
-      setSelectedBooking(null);
+      if (close) {
+        setBookingModalOpen(false);
+        setSelectedBooking(null);
+      }
       await refresh();
       await reload?.();
     } catch (e) {
@@ -1161,6 +1159,33 @@ export function Schedule({
               </div>
             </div>
 
+            <div className="bookingHourType">
+              <span>Type d&apos;heure</span>
+              {can("schedule.write") ? (
+                <select
+                  value={selectedBooking.hour_type ?? ""}
+                  disabled={busy}
+                  onChange={(e) => {
+                    const v = e.target.value as HourTypeId;
+                    if (!v) return;
+                    void perform(async () => {
+                      await api(`bookings/${selectedBooking.id}/hour-type`, { hourType: v });
+                      setSelectedBooking({ ...selectedBooking, hour_type: v });
+                    }, "Type d'heure mis à jour.", false);
+                  }}
+                >
+                  {!selectedBooking.hour_type && <option value="">Non précisé</option>}
+                  {HOUR_TYPES.map((h) => (
+                    <option key={h.id} value={h.id}>
+                      {h.label}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <strong>{hourTypeOf(selectedBooking.hour_type)?.label ?? "Non précisé"}</strong>
+              )}
+            </div>
+
             {selectedBooking.completed_at && (
               <p className="completedNotice">
                 Validée le {displayDate(selectedBooking.completed_at)}
@@ -1245,12 +1270,14 @@ export function Schedule({
             onSubmit={(e) => {
               e.preventDefault();
               const f = new FormData(e.currentTarget);
-              if (!selectedServiceId) {
-                setError("Veuillez sélectionner une prestation client active.");
+              if (!selectedClientId) {
+                setError("Choisissez un élève.");
                 return;
               }
               try {
                 const body = {
+                  clientId: selectedClientId,
+                  hourType,
                   vehicleId: f.get("vehicleId"),
                   instructorId: selectedSupport === "GoPermis" ? f.get("instructorId") || null : null,
                   startsAt: localInstant(f.get("startsAt")),
@@ -1264,7 +1291,7 @@ export function Schedule({
                     : {}),
                 };
                 void perform(
-                  () => api(`services/${selectedServiceId}/bookings`, body),
+                  () => api("bookings/create", body),
                   "Séance réservée et enregistrée avec succès."
                 );
               } catch (err) {
@@ -1292,6 +1319,35 @@ export function Schedule({
                 </select>
               </label>
             )}
+
+            {/* Type d'heure : repris de la dernière séance, modifiable */}
+            <div className="formulaSection">
+              <span className="formulaStepLabel">
+                Type d&apos;heure
+                {selectedClientId && hourTypeSource !== "manual" && (
+                  <em className="hourTypeHint">
+                    {hourTypeSource === "last" ? "· comme la dernière séance" : "· d'après la catégorie de l'élève"}
+                  </em>
+                )}
+              </span>
+              <div className="hourTypeChips" role="radiogroup" aria-label="Type d'heure">
+                {HOUR_TYPES.map((h) => (
+                  <button
+                    key={h.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={hourType === h.id}
+                    className={`hourTypeChip ${hourType === h.id ? "active" : ""} ${isExamHourType(h.id) ? "exam" : ""}`}
+                    onClick={() => {
+                      setHourType(h.id);
+                      setHourTypeSource("manual");
+                    }}
+                  >
+                    {h.label}
+                  </button>
+                ))}
+              </div>
+            </div>
 
             {/* 1. Véhicule : un seul sélecteur, la boîte se déduit du modèle */}
             <label>
@@ -1339,36 +1395,6 @@ export function Schedule({
                 </button>
               </div>
             </div>
-
-            {/* Prestation active de l'élève */}
-            <label>
-              Prestation & Dossier actif
-              <select
-                value={selectedServiceId}
-                onChange={(e) => setSelectedServiceId(e.target.value)}
-                required
-                disabled={!clientDetailData}
-              >
-                {!clientDetailData ? (
-                  <option value="">Sélectionnez d&apos;abord un élève</option>
-                ) : clientDetailData.services.filter((s) => s.status === "Active").length === 0 ? (
-                  <option value="">Aucune prestation active pour cet élève (créez-en une dans son dossier)</option>
-                ) : (
-                  <>
-                    <option value="" disabled>
-                      Choisir la prestation...
-                    </option>
-                    {clientDetailData.services
-                      .filter((s) => s.status === "Active")
-                      .map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.label} ({s.price_snapshot.support} · {s.price_snapshot.model})
-                        </option>
-                      ))}
-                  </>
-                )}
-              </select>
-            </label>
 
             {/* Instructor or Companion */}
             {selectedSupport === "GoPermis" ? (
@@ -1444,7 +1470,7 @@ export function Schedule({
               <button
                 type="submit"
                 className="btnPrimary"
-                disabled={busy || !selectedServiceId}
+                disabled={busy || !selectedClientId}
               >
                 {busy ? "Enregistrement…" : "Confirmer la réservation"}
               </button>

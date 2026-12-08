@@ -2,6 +2,12 @@
 
 CRM Next.js / React / TypeScript / PostgreSQL. Clients → plusieurs prestations → plusieurs séances, prix acceptés immuables, paiements déjà reçus, journal d'heures et audit. Aucun client de production, véhicule réel supposé ou moniteur réel n'est fourni.
 
+## Connexions IA (MCP)
+
+Le CRM MySQL expose ses outils sur `/api/mcp` : Claude Code conserve ses jetons personnels,
+et ChatGPT dispose d'une connexion OAuth distincte par URL HTTPS. Configuration et
+révocation des accès : [guide MCP](docs/MCP.md).
+
 ## Aperçu AI Studio et connexion
 
 Pour travailler sur l'interface dans AI Studio : `npm ci`, puis **`npm run preview`**. Sans URL PostgreSQL configurée, l'aperçu de développement utilise une base PGlite persistante. Au premier lancement sans compte, créer l'accès administrateur depuis le formulaire « Créer votre accès ». Aucun mot de passe par défaut n'est livré. Les comptes existants ne sont jamais réinitialisés au démarrage. Voir [Connexion et aperçu](docs/CONNEXION.md) pour la configuration, la persistance et les vérifications.

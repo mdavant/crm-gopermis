@@ -1,3 +1,18 @@
+# Vérifications du 8 décembre 2026 — ChatGPT MCP en complément de Claude
+
+Base : `2f1dbe6`, connexion Claude conservée ; ajout OAuth pour ChatGPT.
+
+- `npm run typecheck` : réussi.
+- `npm run lint` : réussi ; avertissement préexistant sur la police dans `app/layout.tsx`.
+- `npm test` : 19 tests réussis, suite MySQL historique ignorée faute de configuration externe.
+- `npm run build` : réussi, routes MCP/OAuth et métadonnées incluses.
+- `npm run test:mcp` : 11 contrôles réussis, MariaDB 11.4 jetable, serveur Next de production local et Chromium headless. Migrations réexécutées, découverte OAuth, secret client, PKCE, URI de retour, audience, code à usage unique (dont échange concurrent), refus du consentement, outils en lecture/écriture, permissions actualisées, compte désactivé, mot de passe à changer, rotation/expiration/réutilisation du renouvellement et révocations indépendantes. Parcours navigateur : connexion CRM → lecture seule par défaut → consentement → retour simulé vers ChatGPT ; sections ChatGPT et Claude présentes. Claude reste utilisable quand OAuth est désactivé.
+- `git diff --check` : réussi.
+
+Limites : le retour ChatGPT est simulé, aucun compte ChatGPT ni CRM de production n'a été connecté ou modifié. Déploiement et variables OAuth requis, voir [MCP](MCP.md). Les migrations existantes `006_client_files.sql` utilisent `ADD COLUMN IF NOT EXISTS`, rejeté par MySQL 8.4 lors du premier essai ; la suite utilise donc MariaDB, dont cette syntaxe est compatible. Ce lot ne corrige pas cette incompatibilité antérieure des migrations. Les données et le conteneur de test ont été supprimés.
+
+---
+
 # Vérifications du 28 octobre 2026 — stabilisation de 1a1c39e
 
 Exécuté sur le code corrigé, sans changement du CSS :

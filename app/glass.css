@@ -2082,3 +2082,119 @@ header.dHead { height: auto; min-height: 44px; background: transparent; backdrop
   .mcpScope { grid-template-columns: 1fr; }
   .mcpCode { flex-direction: column; align-items: stretch; }
 }
+
+/* ==========================================================================
+   Planning mobile : vues Jour / Semaine / Mois
+   ========================================================================== */
+.mViewSeg {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 4px 16px 10px; padding: 4px;
+  border-radius: 14px; background: rgba(255,255,255,.55); border: 1px solid rgba(43,29,26,.06);
+}
+.mViewSeg button {
+  height: 34px; border: 0; border-radius: 10px; background: transparent !important; color: #8a726c !important;
+  font: 700 13.5px var(--font-main); box-shadow: none !important; padding: 0;
+}
+.mViewSeg button.active { background: #fff !important; color: #2b1d1a !important; box-shadow: 0 4px 12px -6px rgba(43,29,26,.25) !important; }
+
+.mAgendaList { display: flex; flex-direction: column; gap: 6px; }
+.mAgendaItem {
+  position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 12px 8px 14px;
+  border: 0; border-radius: 14px; text-align: left; font: inherit; cursor: pointer;
+  background: color-mix(in oklab, var(--c) 10%, rgba(255,255,255,.85)) !important; color: #2b1d1a !important; box-shadow: none !important;
+}
+.mAgendaItem::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 4px; border-radius: 0 4px 4px 0; background: var(--c); }
+.mAgendaItem.past { opacity: .6; }
+.mAgTime { display: flex; flex-direction: column; align-items: flex-start; min-width: 44px; }
+.mAgTime strong { font-size: 14px; font-variant-numeric: tabular-nums; }
+.mAgTime small { font-size: 11.5px; color: #8a726c; font-variant-numeric: tabular-nums; }
+.mAgMain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.mAgMain strong { font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mAgMain small { font-size: 12px; color: #7a625c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mAgTag { flex: none; font-style: normal; font-size: 10.5px; font-weight: 800; padding: 3px 7px; border-radius: 999px; background: var(--c); color: #fff; }
+.mAgTag.exam { background: #f59e0b; }
+
+.mWeekList { display: flex; flex-direction: column; gap: 10px; padding: 0 16px 100px; }
+.mWeekDay { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 18px; background: rgba(255,255,255,.45); border: 1px solid rgba(43,29,26,.05); }
+.mWeekDay.today { border-color: color-mix(in oklab, var(--acc) 40%, transparent); background: color-mix(in oklab, var(--acc) 6%, rgba(255,255,255,.6)); }
+.mWeekDay.empty { padding: 4px 8px; background: transparent; border-color: transparent; }
+.mWeekDayHead { display: flex; align-items: center; gap: 12px; width: 100%; padding: 2px 4px; border: 0; background: none !important; box-shadow: none !important; color: #2b1d1a !important; font: inherit; text-align: left; }
+.mWeekDate { display: flex; align-items: baseline; gap: 6px; min-width: 64px; }
+.mWeekDate small { font-size: 12px; font-weight: 700; text-transform: capitalize; color: #8a726c; }
+.mWeekDate strong { font-size: 20px; font-weight: 800; }
+.mWeekDay.today .mWeekDate strong { color: var(--acc); }
+.mWeekDayInfo { flex: 1; font-size: 12.5px; font-weight: 600; color: #8a726c; }
+.mWeekDay.empty .mWeekDate strong { font-size: 16px; color: #a08880; }
+.mWeekDayHead svg { color: #b8a29b; }
+
+.mMonth { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; padding: 0 12px; }
+.mMonthHead { text-align: center; font-size: 11px; font-weight: 800; color: #a08880; padding: 2px 0 4px; }
+.mMonthCell {
+  position: relative; aspect-ratio: 1 / 1.05; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 3px;
+  padding: 6px 0 0; border: 1px solid transparent; border-radius: 12px; background: rgba(255,255,255,.55) !important; color: #2b1d1a !important;
+  box-shadow: none !important; font: inherit; min-width: 0;
+}
+.mMonthCell strong { font-size: 14px; font-weight: 700; }
+.mMonthCell small { position: absolute; right: 4px; bottom: 3px; font-size: 9.5px; font-weight: 800; color: #8a726c; }
+.mMonthCell.out { opacity: .35; }
+.mMonthCell.today strong { color: var(--acc); }
+.mMonthCell.sel { border-color: var(--acc); background: color-mix(in oklab, var(--acc) 12%, #fff) !important; }
+.mMonthDots { display: flex; gap: 2px; }
+.mMonthDots i { width: 6px; height: 6px; border-radius: 50%; }
+.mMonthDay { margin: 14px 16px 100px; padding: 12px; border-radius: 18px; background: rgba(255,255,255,.5); display: flex; flex-direction: column; gap: 10px; }
+.mMonthDayHead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.mMonthDayHead h3 { margin: 0; font-size: 16px; }
+.mMonthDayHead span { font-size: 12.5px; color: #8a726c; font-weight: 600; white-space: nowrap; }
+.mEmptyDay { margin: 0; font-size: 13px; color: #a08880; }
+.mOpenDay { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; border: 0; background: none !important; box-shadow: none !important; color: var(--acc) !important; font: 700 13px var(--font-main); padding: 2px 0; }
+
+/* Boutons Appeler / WhatsApp */
+.contactBtns { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.contactBtn {
+  display: inline-grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; text-decoration: none;
+  transition: transform .15s ease, filter .15s ease;
+}
+.contactBtn:active { transform: scale(.92); }
+.contactBtn.call { background: color-mix(in oklab, var(--acc) 12%, #fff); color: var(--acc); }
+.contactBtn.wa { background: #e7f8ee; color: #1fa855; }
+.contactBtn:hover { filter: brightness(.96); }
+.contactBtns.sm .contactBtn { width: 28px; height: 28px; }
+.contactRow .contactNum { font-variant-numeric: tabular-nums; }
+.contactRow .contactBtns { margin-left: 4px; }
+.detailContact { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
+
+/* Accueil : bascule Semaine en cours / Mois en cours */
+.dashHeroTabs { display: flex; flex-wrap: wrap; gap: 6px; }
+button.dashHeroTag {
+  cursor: pointer; color: rgba(255,255,255,.78) !important; font-family: var(--font-main);
+  background: transparent !important; border-color: rgba(255,255,255,.28) !important; box-shadow: none !important; height: auto; min-height: 0;
+}
+button.dashHeroTag.on { color: #fff !important; background: rgba(255,255,255,.22) !important; border-color: rgba(255,255,255,.45) !important; }
+.dashHeroStats { flex-wrap: wrap; row-gap: 10px; }
+@media (max-width: 760px) {
+  .dashHeroStats { gap: 18px; }
+  button.dashHeroTag { font-size: 10px; padding: 5px 9px; letter-spacing: .05em; }
+}
+
+/* Synchronisation des statuts avec le planning */
+.syncPlanBtn { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.syncPlan { display: flex; flex-direction: column; gap: 12px; }
+.syncIntro { margin: 0; font-size: 13.5px; color: #7a625c; line-height: 1.45; }
+.syncDays { display: flex; gap: 6px; flex-wrap: wrap; }
+.syncDays button { padding: 6px 12px; border-radius: 999px; border: 1px solid rgba(43,29,26,.1); background: rgba(255,255,255,.7) !important; color: #5c4842 !important; font: 700 12.5px var(--font-main); box-shadow: none !important; height: auto; }
+.syncDays button.active { background: var(--acc) !important; border-color: var(--acc); color: #fff !important; }
+.syncHead { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; font-weight: 700; color: #8a726c; }
+.syncHead .linkBtn { border: 0; background: none !important; box-shadow: none !important; color: var(--acc) !important; font: 700 12.5px var(--font-main); padding: 0; height: auto; }
+.syncList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: min(52vh, 460px); overflow-y: auto; }
+.syncList label { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 12px; background: rgba(255,255,255,.6); cursor: pointer; }
+.syncList label.locked { opacity: .55; cursor: not-allowed; }
+.syncList input { width: 18px; height: 18px; accent-color: var(--acc); flex: none; }
+.syncName { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.syncName strong { font-size: 14px; }
+.syncName small { font-size: 12px; color: #8a726c; }
+.syncStatus { flex: none; font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 999px; background: #eef2ff; color: #4f46e5; }
+.syncStatus.s-done { background: #e7f8ee; color: #15803d; }
+.syncStatus.s-arch { background: #f1ece9; color: #7a625c; }
+.syncEmpty { margin: 8px 0; font-size: 13.5px; color: #8a726c; }
+.syncActions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.syncList label { flex-direction: row !important; align-items: center !important; text-align: left; margin: 0; }
+.syncList label input { margin: 0; padding: 0; min-height: 0; box-shadow: none; }

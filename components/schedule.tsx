@@ -369,11 +369,25 @@ export function Schedule({
   const isMobile = useIsMobile();
   const { user } = useApp();
   const [filterOpen, setFilterOpen] = useState(false);
+  // Téléphone : vue Jour / Semaine / Mois, mémorisée sur l'appareil.
+  const [mView, setMViewState] = useState<"day" | "week" | "month">("day");
+  useEffect(() => {
+    try {
+      const v = localStorage.getItem("gopermis-plan-mview");
+      if (v === "day" || v === "week" || v === "month") setMViewState(v);
+    } catch {}
+  }, []);
+  const setMView = (v: "day" | "week" | "month") => {
+    setMViewState(v);
+    try {
+      localStorage.setItem("gopermis-plan-mview", v);
+    } catch {}
+  };
   // Téléphone : se place automatiquement sur l'heure actuelle ou la première séance du jour.
   const scrolledFor = React.useRef("");
   useEffect(() => {
-    if (!isMobile || !rows.length) return;
-    const key = currentDate.toDateString();
+    if (!isMobile || !rows.length || mView !== "day") return;
+    const key = currentDate.toDateString() + mView;
     if (scrolledFor.current === key) return;
     scrolledFor.current = key;
     const t = setTimeout(() => {
@@ -383,7 +397,7 @@ export function Schedule({
       window.scrollTo({ top: Math.max(0, y), behavior: "smooth" });
     }, 120);
     return () => clearTimeout(t);
-  }, [isMobile, rows.length, currentDate]);
+  }, [isMobile, rows.length, currentDate, mView]);
   // Ouvre directement le formulaire « Nouvelle séance » (depuis l'accueil).
   useEffect(() => {
     if (!newBookingToken) return;
@@ -467,6 +481,200 @@ export function Schedule({
   // RS3 : accompagnement GoPermis uniquement.
   const personnelAllowed = selectedVehicle?.model_id !== "rs3";
 
+  const hhmm = (v: string) => new Date(v).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  const sumMinutes = (list: Booking[]) =>
+    list.reduce((a, b) => a + (new Date(b.ends_at).getTime() - new Date(b.starts_at).getTime()) / 60000, 0);
+  const fmtTotal = (list: Booking[]) => {
+    if (!list.length) return "Aucune séance";
+    const m = sumMinutes(list);
+    return `${list.length} séance${list.length > 1 ? "s" : ""} · ${Math.floor(m / 60)}h${String(Math.round(m % 60)).padStart(2, "0")}`;
+  };
+  const sortByStart = (list: Booking[]) => [...list].sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+  const swipe = (onLeft: () => void, onRight: () => void) => ({
+    onTouchStart: (e: React.TouchEvent<HTMLDivElement>) => {
+      e.currentTarget.dataset.x = String(e.touches[0].clientX);
+      e.currentTarget.dataset.y = String(e.touches[0].clientY);
+    },
+    onTouchEnd: (e: React.TouchEvent<HTMLDivElement>) => {
+      const dx = e.changedTouches[0].clientX - Number(e.currentTarget.dataset.x || 0);
+      const dy = e.changedTouches[0].clientY - Number(e.currentTarget.dataset.y || 0);
+      if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) (dx < 0 ? onLeft : onRight)();
+    },
+  });
+
+  /** Carte compacte d'une séance (vues Semaine et Mois sur téléphone). */
+  function mAgendaItem(b: Booking) {
+    const end = new Date(b.ends_at).getTime();
+    const past = end < now.getTime();
+    const live = !past && new Date(b.starts_at).getTime() <= now.getTime();
+    const who = b.instructor_name || (b.companion_name ? `Acc. ${b.companion_name}` : "Accompagnateur perso");
+    return (
+      <button
+        key={b.id}
+        type="button"
+        className={`mAgendaItem ${past ? "past" : ""}`}
+        style={{ ["--c" as string]: colorFor(b) }}
+        onClick={() => setSelectedBooking(b)}
+      >
+        <span className="mAgTime">
+          <strong>{hhmm(b.starts_at)}</strong>
+          <small>{hhmm(b.ends_at)}</small>
+        </span>
+        <span className="mAgMain">
+          <strong>
+            {b.first_name} {b.last_name}
+          </strong>
+          <small>
+            {b.vehicle_label || "Véhicule"} · {who}
+          </small>
+        </span>
+        {live && <em className="mAgTag">En cours</em>}
+        {!live && isExam(b) && <em className="mAgTag exam">Examen</em>}
+      </button>
+    );
+  }
+
+  function renderMobileWeek(days: Date[]) {
+    const weekList = days.flatMap((d) => getBookingsForDay(d));
+    const range = `${days[0].toLocaleDateString("fr-FR", { day: "numeric", month: "short" })} – ${days[6].toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}`;
+    const thisWeek = days.some((d) => d.toDateString() === new Date().toDateString());
+    return (
+      <>
+        <div className="mDayBar">
+          <div>
+            <h2>{thisWeek ? "Cette semaine" : range}</h2>
+            <span>
+              {thisWeek ? `${range} · ` : ""}
+              {fmtTotal(weekList)}
+            </span>
+          </div>
+          <div className="mDayNav">
+            <button type="button" aria-label="Semaine précédente" onClick={() => setCurrentDate(addDays(currentDate, -7))}>
+              <ChevronLeft size={17} />
+            </button>
+            {!thisWeek && (
+              <button type="button" className="mTodayPill" onClick={goToToday}>
+                Auj.
+              </button>
+            )}
+            <button type="button" aria-label="Semaine suivante" onClick={() => setCurrentDate(addDays(currentDate, 7))}>
+              <ChevronRight size={17} />
+            </button>
+          </div>
+        </div>
+        <div className="mWeekList" {...swipe(() => setCurrentDate(addDays(currentDate, 7)), () => setCurrentDate(addDays(currentDate, -7)))}>
+          {days.map((d) => {
+            const list = sortByStart(getBookingsForDay(d));
+            const today = d.toDateString() === new Date().toDateString();
+            return (
+              <section key={d.toISOString()} className={`mWeekDay ${today ? "today" : ""} ${list.length ? "" : "empty"}`}>
+                <button
+                  type="button"
+                  className="mWeekDayHead"
+                  onClick={() => {
+                    setCurrentDate(d);
+                    setMView("day");
+                  }}
+                >
+                  <span className="mWeekDate">
+                    <small>{d.toLocaleDateString("fr-FR", { weekday: "short" }).replace(".", "")}</small>
+                    <strong>{d.getDate()}</strong>
+                  </span>
+                  <span className="mWeekDayInfo">{list.length ? fmtTotal(list) : "Libre"}</span>
+                  <ChevronRight size={16} />
+                </button>
+                {list.length > 0 && <div className="mAgendaList">{list.map(mAgendaItem)}</div>}
+              </section>
+            );
+          })}
+        </div>
+      </>
+    );
+  }
+
+  function renderMobileMonth() {
+    const y = currentDate.getFullYear();
+    const m = currentDate.getMonth();
+    const first = new Date(y, m, 1);
+    const lead = (first.getDay() + 6) % 7;
+    const gridStart = addDays(first, -lead);
+    const daysInMonth = new Date(y, m + 1, 0).getDate();
+    const weeks = Math.ceil((lead + daysInMonth) / 7);
+    const cells = Array.from({ length: weeks * 7 }, (_, i) => addDays(gridStart, i));
+    const monthList = cells.filter((d) => d.getMonth() === m).flatMap((d) => getBookingsForDay(d));
+    const shiftMonth = (n: number) => setCurrentDate(new Date(y, m + n, 1));
+    const thisMonth = new Date().getMonth() === m && new Date().getFullYear() === y;
+    const selList = sortByStart(getBookingsForDay(currentDate));
+    return (
+      <>
+        <div className="mDayBar">
+          <div>
+            <h2>
+              {capitalizedMonth} {yearNumber}
+            </h2>
+            <span>{fmtTotal(monthList)}</span>
+          </div>
+          <div className="mDayNav">
+            <button type="button" aria-label="Mois précédent" onClick={() => shiftMonth(-1)}>
+              <ChevronLeft size={17} />
+            </button>
+            {!thisMonth && (
+              <button type="button" className="mTodayPill" onClick={goToToday}>
+                Auj.
+              </button>
+            )}
+            <button type="button" aria-label="Mois suivant" onClick={() => shiftMonth(1)}>
+              <ChevronRight size={17} />
+            </button>
+          </div>
+        </div>
+        <div className="mMonth" {...swipe(() => shiftMonth(1), () => shiftMonth(-1))}>
+          {["L", "M", "M", "J", "V", "S", "D"].map((l, i) => (
+            <span key={i} className="mMonthHead">
+              {l}
+            </span>
+          ))}
+          {cells.map((d) => {
+            const list = getBookingsForDay(d);
+            const out = d.getMonth() !== m;
+            const sel = d.toDateString() === currentDate.toDateString();
+            const today = d.toDateString() === new Date().toDateString();
+            const colors = [...new Set(list.map(colorFor))].slice(0, 3);
+            return (
+              <button
+                key={d.toISOString()}
+                type="button"
+                className={`mMonthCell ${out ? "out" : ""} ${sel ? "sel" : ""} ${today ? "today" : ""}`}
+                onClick={() => setCurrentDate(d)}
+                aria-label={`${d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })} : ${list.length} séance(s)`}
+              >
+                <strong>{d.getDate()}</strong>
+                {list.length > 0 && (
+                  <span className="mMonthDots">
+                    {colors.map((c) => (
+                      <i key={c} style={{ background: c }} />
+                    ))}
+                  </span>
+                )}
+                {list.length > 0 && <small>{list.length}</small>}
+              </button>
+            );
+          })}
+        </div>
+        <div className="mMonthDay">
+          <div className="mMonthDayHead">
+            <h3>{currentDate.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }).replace(/^./, (c) => c.toUpperCase())}</h3>
+            <span>{fmtTotal(selList)}</span>
+          </div>
+          {selList.length ? <div className="mAgendaList">{selList.map(mAgendaItem)}</div> : <p className="mEmptyDay">Aucune séance ce jour-là.</p>}
+          <button type="button" className="mOpenDay" onClick={() => setMView("day")}>
+            Voir la journée en détail <ChevronRight size={15} />
+          </button>
+        </div>
+      </>
+    );
+  }
+
   function renderMobileAgenda() {
     const start = new Date(currentDate);
     const dow = (start.getDay() + 6) % 7;
@@ -538,6 +746,30 @@ export function Schedule({
           }
         />
 
+        <div className="mViewSeg" role="tablist" aria-label="Affichage">
+          {(
+            [
+              ["day", "Jour"],
+              ["week", "Semaine"],
+              ["month", "Mois"],
+            ] as const
+          ).map(([id, label]) => (
+            <button key={id} type="button" role="tab" aria-selected={mView === id} className={mView === id ? "active" : ""} onClick={() => setMView(id)}>
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {focusLabel && mView !== "day" && (
+          <button type="button" className="mFocusChip" onClick={() => setFocus("all")}>
+            {focusLabel} <X size={13} />
+          </button>
+        )}
+
+        {mView === "week" && renderMobileWeek(days)}
+        {mView === "month" && renderMobileMonth()}
+
+        {mView === "day" && (<>
         <div
           className="mWeekStrip"
           onTouchStart={(e) => ((e.currentTarget as HTMLDivElement).dataset.x = String(e.touches[0].clientX))}
@@ -654,6 +886,7 @@ export function Schedule({
             );
           })}
         </div>
+        </>)}
 
         {filterOpen &&
           createPortal(

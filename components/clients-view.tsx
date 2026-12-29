@@ -1,5 +1,7 @@
 "use client";
 import { createPortal } from "react-dom";
+import { ContactButtons } from "./contact-buttons";
+import { PlanningSyncButton } from "./planning-sync";
 import React, { useEffect, useRef, useState } from "react";
 import {
   Users,
@@ -182,6 +184,12 @@ export function ClientsView({
     }
   };
 
+  const syncDone = async (message: string) => {
+    await onRefresh();
+    setToast(message);
+    setTimeout(() => setToast(""), 3800);
+  };
+
   if (isMobile)
     return (
       <div className="mClients">
@@ -190,9 +198,12 @@ export function ClientsView({
           subtitle={`${filteredClients.length} dossier${filteredClients.length > 1 ? "s" : ""}`}
           right={
             can("clients.write") && (
-              <button type="button" className="mIconBtn mAccentBtn" aria-label="Nouvel élève" onClick={onNewClient}>
-                <Plus size={20} />
-              </button>
+              <>
+                {can("schedule.read") && <PlanningSyncButton compact canArchive={canArchive} onDone={syncDone} />}
+                <button type="button" className="mIconBtn mAccentBtn" aria-label="Nouvel élève" onClick={onNewClient}>
+                  <Plus size={20} />
+                </button>
+              </>
             )
           }
         />
@@ -287,11 +298,7 @@ export function ClientsView({
                         {c.status !== "Actif" && c.status !== "En cours" ? ` · ${c.status}` : ""}
                       </small>
                     </span>
-                    {c.phone && (
-                      <a className="mCallBtn" href={`tel:${c.phone.replace(/\s/g, "")}`} onClick={(e) => e.stopPropagation()} aria-label={`Appeler ${c.first_name}`}>
-                        <Phone size={16} />
-                      </a>
-                    )}
+                    <ContactButtons phone={c.phone} name={c.first_name} />
                     <ChevronRight size={18} className="mChev" />
                   </div>
                 </li>
@@ -353,6 +360,9 @@ export function ClientsView({
           />
         </div>
 
+        {can("clients.write") && can("schedule.read") && (
+          <PlanningSyncButton canArchive={canArchive} onDone={syncDone} />
+        )}
         <div className="clientTabsRow">
           {(
             [
@@ -486,9 +496,16 @@ export function ClientsView({
 
                     <td>
                       <div className="contactMeta">
-                        <span className="contactRow">
-                          <Phone size={13} style={{ color: "var(--acc)" }} /> {c.phone}
-                        </span>
+                        {c.phone ? (
+                          <span className="contactRow">
+                            <span className="contactNum">{c.phone}</span>
+                            <ContactButtons phone={c.phone} name={c.first_name} size="sm" />
+                          </span>
+                        ) : (
+                          <span className="contactRow subEmail">
+                            <Phone size={13} /> Numéro à compléter
+                          </span>
+                        )}
                         {c.email && (
                           <span className="contactRow subEmail">
                             <Mail size={13} style={{ color: "var(--acc)" }} /> {c.email}

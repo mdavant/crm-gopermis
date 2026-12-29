@@ -9,6 +9,7 @@ import { quote } from "../domain/pricing";
 import { Schedule } from "./schedule";
 import { ClientEditor } from "./client-editor";
 import { Modal } from "./modal";
+import { ContactButtons } from "./contact-buttons";
 const money = (n: number) =>
   (n / 100).toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
 const date = (s: string) =>
@@ -115,8 +116,10 @@ export function ClientDetail({
           <h1>
             {d.client.first_name} {d.client.last_name}
           </h1>
-          <p>
-            {d.client.phone} · {d.client.email || "Email non renseigné"}
+          <p className="detailContact">
+            <span>{d.client.phone || "Téléphone à compléter"}</span>
+            <ContactButtons phone={d.client.phone} name={d.client.first_name} size="sm" />
+            <span>· {d.client.email || "Email non renseigné"}</span>
           </p>
         </div>
         {can("clients.write") && d.client.status !== "Archivé" && (

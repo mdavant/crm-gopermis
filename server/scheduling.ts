@@ -855,6 +855,7 @@ export async function createBooking(
           actor,
         ],
       );
+      await mysqlActivateClient(conn, clientRow.id, actor);
 
       await conn.execute(
         `INSERT INTO audit_logs (id, user_id, action, entity_type, entity_id, details)
@@ -1053,9 +1054,28 @@ export async function createDirectBooking(raw: unknown, actor: string) {
       `INSERT INTO audit_logs (id, user_id, action, entity_type, entity_id, details) VALUES (?, ?, 'booking.confirmed', 'booking', ?, ?)`,
       [randomUUID(), actor, bookingId, JSON.stringify({ clientId: clientRow.id, hourType: x.hourType, serviceId })],
     );
+    await mysqlActivateClient(conn, clientRow.id, actor);
     const [created] = await conn.execute("SELECT *, start_at AS starts_at, end_at AS ends_at FROM bookings WHERE id = ?", [bookingId]);
     return (created as Record<string, unknown>[])[0];
   });
+}
+
+/**
+ * Un élève qui a une séance planifiée est « en cours » : un prospect devient actif,
+ * un élève terminé est remis en cours. Les élèves archivés ne sont pas touchés.
+ */
+async function mysqlActivateClient(conn: import("mysql2/promise").PoolConnection, clientId: string, actor: string) {
+  const [res] = (await conn.execute(
+    `UPDATE clients SET status = 'Actif', status_before_completion = NULL, completed_at = NULL, version = version + 1
+     WHERE id = ? AND status IN ('Prospect', 'Terminé')`,
+    [clientId],
+  )) as unknown as [{ affectedRows?: number }];
+  if ((res?.affectedRows ?? 0) > 0) {
+    await conn.execute(
+      `INSERT INTO audit_logs (id, user_id, action, entity_type, entity_id, details) VALUES (?, ?, 'client.auto_active', 'client', ?, ?)`,
+      [randomUUID(), actor, clientId, JSON.stringify({ reason: "booking" })],
+    );
+  }
 }
 
 /** Change le type d'heure d'une séance déjà planifiée. */

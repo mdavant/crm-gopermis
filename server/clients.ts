@@ -420,3 +420,70 @@ export async function setClientsStatus(raw: unknown, actor: string, canArchive =
     return { ok: true, changed };
   });
 }
+
+/**
+ * Élèves présents au planning (séance dans les `days` derniers jours ou à venir)
+ * qui ne sont pas « Actif » : prospects, terminés ou archivés.
+ */
+export async function planningStatusCandidates(rawDays: unknown) {
+  const days = z.coerce.number().int().min(1).max(365).catch(21).parse(rawDays ?? 21);
+  if (!isMysqlMode()) return { days, candidates: [] };
+  type Row = {
+    id: string;
+    first_name: string;
+    last_name: string;
+    status: string;
+    sessions: number;
+    last_at: Date | null;
+    next_at: Date | null;
+  };
+  const rows = (await mysqlQuery(
+    `SELECT c.id, c.first_name, c.last_name, c.status, COUNT(*) AS sessions,
+            MAX(CASE WHEN b.start_at <= UTC_TIMESTAMP() THEN b.start_at END) AS last_at,
+            MIN(CASE WHEN b.start_at > UTC_TIMESTAMP() THEN b.start_at END) AS next_at
+       FROM bookings b JOIN clients c ON c.id = b.client_id
+      WHERE b.status <> 'cancelled' AND b.start_at >= (UTC_TIMESTAMP() - INTERVAL ? DAY)
+        AND c.status <> 'Actif'
+      GROUP BY c.id, c.first_name, c.last_name, c.status
+      ORDER BY c.last_name, c.first_name`,
+    [days],
+  )) as unknown as Row[];
+  return {
+    days,
+    candidates: rows.map((r) => ({
+      id: r.id,
+      firstName: r.first_name,
+      lastName: r.last_name,
+      status: r.status,
+      sessions: Number(r.sessions),
+      lastAt: r.last_at ? new Date(r.last_at).toISOString() : null,
+      nextAt: r.next_at ? new Date(r.next_at).toISOString() : null,
+    })),
+  };
+}
+
+/** Passe en « Actif » les élèves choisis parmi ceux présents au planning. */
+export async function syncStatusesFromPlanning(raw: unknown, actor: string, canArchive: boolean) {
+  const x = z
+    .object({ ids: z.array(z.string().trim().min(1).max(64)).min(1).max(2000), days: z.number().int().min(1).max(365).default(21) })
+    .parse(raw);
+  if (!isMysqlMode()) throw new HttpError(501, "Disponible uniquement avec MySQL.");
+  const ids = [...new Set(x.ids)];
+  return mysqlTransaction(async (conn) => {
+    const marks = ids.map(() => "?").join(",");
+    const allowed = canArchive ? "('Prospect','Terminé','Archivé')" : "('Prospect','Terminé')";
+    const [res] = await conn.execute(
+      `UPDATE clients SET status = 'Actif', status_before_completion = NULL, completed_at = NULL, version = version + 1
+        WHERE id IN (${marks}) AND status IN ${allowed}
+          AND EXISTS (SELECT 1 FROM bookings b WHERE b.client_id = clients.id AND b.status <> 'cancelled'
+                      AND b.start_at >= (UTC_TIMESTAMP() - INTERVAL ? DAY))`,
+      [...ids, x.days],
+    );
+    const changed = (res as { affectedRows?: number }).affectedRows ?? 0;
+    await conn.execute(
+      `INSERT INTO audit_logs (id, user_id, action, entity_type, entity_id, details) VALUES (?, ?, 'clients.sync_planning', 'client', 'bulk', ?)`,
+      [randomUUID(), actor, JSON.stringify({ ids, days: x.days, changed })],
+    );
+    return { ok: true, changed };
+  });
+}

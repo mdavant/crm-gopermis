@@ -369,6 +369,7 @@ export function Schedule({
   const isMobile = useIsMobile();
   const { user } = useApp();
   const [filterOpen, setFilterOpen] = useState(false);
+  const [showAllPast, setShowAllPast] = useState(false);
   // Téléphone : vue Jour / Semaine / Mois, mémorisée sur l'appareil.
   const [mView, setMViewState] = useState<"day" | "week" | "month">("day");
   useEffect(() => {
@@ -675,6 +676,57 @@ export function Schedule({
     );
   }
 
+  /** Fiche élève sur téléphone : liste des séances de l'élève (à venir puis passées). */
+  function renderMobileClientSessions() {
+    const nowT = now.getTime();
+    const sorted = sortByStart(activeBookings);
+    const upcoming = sorted.filter((b) => new Date(b.ends_at).getTime() >= nowT);
+    const past = sorted.filter((b) => new Date(b.ends_at).getTime() < nowT).reverse();
+    const shown = showAllPast ? past : past.slice(0, 5);
+    const dayOf = (b: Booking) =>
+      new Date(b.starts_at).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" }).replace(".", "");
+    const group = (list: Booking[]) =>
+      list.map((b) => (
+        <div key={b.id} className="mClientSession">
+          <span className="mCsDay">{dayOf(b)}</span>
+          {mAgendaItem(b)}
+        </div>
+      ));
+    return (
+      <section className="card mClientSessions">
+        <div className="mCsHead">
+          <div>
+            <h2>Séances</h2>
+            <span>
+              {upcoming.length} à venir · {past.length} passée{past.length > 1 ? "s" : ""}
+            </span>
+          </div>
+          {can("schedule.write") && (
+            <button
+              type="button"
+              className="btnPrimary"
+              onClick={() => handleSlotClick(new Date(), Math.max(8, Math.min(19, new Date().getHours() + 1)))}
+            >
+              <Plus size={15} /> Planifier
+            </button>
+          )}
+        </div>
+        {upcoming.length > 0 ? <div className="mAgendaList">{group(upcoming)}</div> : <p className="mEmptyDay">Aucune séance à venir.</p>}
+        {past.length > 0 && (
+          <>
+            <h3 className="mCsSub">Séances passées</h3>
+            <div className="mAgendaList">{group(shown)}</div>
+            {past.length > 5 && (
+              <button type="button" className="mOpenDay" onClick={() => setShowAllPast((v) => !v)}>
+                {showAllPast ? "Afficher moins" : `Afficher les ${past.length - 5} autres`} <ChevronRight size={15} />
+              </button>
+            )}
+          </>
+        )}
+      </section>
+    );
+  }
+
   function renderMobileAgenda() {
     const start = new Date(currentDate);
     const dow = (start.getDay() + 6) % 7;
@@ -930,7 +982,7 @@ export function Schedule({
 
   return (
     <div className="calendarWorkspace">
-      {isMobile && renderMobileAgenda()}
+      {isMobile && (detail ? renderMobileClientSessions() : renderMobileAgenda())}
       {/* Top Header Bar matching reference image */}
       {!isMobile && (<>
       <div className="calendarTopBar">

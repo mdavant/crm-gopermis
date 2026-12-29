@@ -2300,3 +2300,26 @@ button.dashHeroTag.on { color: #fff !important; background: rgba(255,255,255,.22
 .cdCheck { border: 1.5px solid rgba(43,29,26,.25) !important; }
 .cdItem.sel .cdCheck { border-color: var(--acc) !important; }
 .cdGrid .cdItem.folder .cdCheck { left: 4px; top: 4px; transform: none; width: 18px; height: 18px; }
+
+/* Corrections mobile : Tarifs & véhicules, Panel admin */
+@media (max-width: 760px) {
+  .pricingWorkspace { padding: 18px 0 !important; background: transparent !important; border: 0 !important; box-shadow: none !important; backdrop-filter: none !important; }
+  .adminWorkspace { padding: 6px 14px 90px !important; }
+  .adminWorkspace .card, .adminWorkspace section { border-radius: 20px; }
+}
+.mClientSessions { display: flex; flex-direction: column; gap: 10px; }
+.mCsHead { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.mCsHead h2 { margin: 0; }
+.mCsHead span { font-size: 12.5px; color: #8a726c; font-weight: 600; }
+.mCsHead .btnPrimary { display: inline-flex; align-items: center; gap: 6px; }
+.mCsSub { margin: 6px 0 0; font-size: 13px; color: #8a726c; text-transform: uppercase; letter-spacing: .06em; }
+.mClientSession { display: flex; flex-direction: column; gap: 3px; }
+.mCsDay { font-size: 11.5px; font-weight: 800; color: #a08880; text-transform: capitalize; padding-left: 4px; }
+@media (max-width: 760px) {
+  .modal .modalButtonsRow {
+    background: linear-gradient(to bottom, rgba(250,240,236,0), #f8ede9 18px) !important;
+    padding: 20px 0 12px; margin-bottom: -22px; z-index: 3;
+  }
+  .mClientSessions { padding: 16px !important; }
+}
+@media (max-width: 760px) { .mClientSessions { margin-bottom: 14px; } }

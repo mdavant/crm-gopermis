@@ -2198,3 +2198,105 @@ button.dashHeroTag.on { color: #fff !important; background: rgba(255,255,255,.22
 .syncActions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 .syncList label { flex-direction: row !important; align-items: center !important; text-align: left; margin: 0; }
 .syncList label input { margin: 0; padding: 0; min-height: 0; box-shadow: none; }
+
+/* ==========================================================================
+   Dossier de l'élève façon Drive
+   ========================================================================== */
+.detailGrid > .cdCard { grid-column: 1 / -1; }
+.cdCard { position: relative; display: flex; flex-direction: column; gap: 12px; transition: box-shadow .2s ease, outline-color .2s ease; outline: 2px dashed transparent; outline-offset: -6px; }
+.cdCard.dropping { outline-color: var(--acc); background: color-mix(in oklab, var(--acc) 5%, rgba(255,255,255,.7)); }
+.cdHead { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.cdHead h2 { display: flex; align-items: center; gap: 8px; margin: 0; }
+.cdHead h2 svg { color: var(--acc); }
+.cdHead p { margin: 3px 0 0; font-size: 12.5px; color: #8a726c; }
+.cdTools { display: flex; gap: 8px; flex-wrap: wrap; }
+.cdTools button { display: inline-flex; align-items: center; gap: 6px; }
+.cdBar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.cdCrumbs { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; min-width: 0; }
+.cdCrumb { display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border-radius: 9px; border: 1px solid transparent; background: transparent !important; box-shadow: none !important; color: #5c4842 !important; font: 700 13.5px var(--font-main); height: auto; min-height: 0; }
+.cdCrumb:last-child { color: #2b1d1a !important; }
+.cdCrumb:hover { background: rgba(43,29,26,.05) !important; }
+.cdCrumb.drop { border-color: var(--acc); background: color-mix(in oklab, var(--acc) 12%, #fff) !important; }
+.cdSep { color: #b8a29b; flex: none; }
+.cdSearch { display: flex !important; flex-direction: row !important; align-items: center !important; gap: 6px; padding: 0 10px; height: 34px; border-radius: 10px; background: rgba(255,255,255,.7); border: 1px solid rgba(43,29,26,.08); color: #a08880; margin: 0; }
+.cdSearch input { border: 0 !important; background: transparent !important; box-shadow: none !important; padding: 0 !important; height: 30px; min-height: 0; font-size: 13px; width: 190px; outline: none; }
+.cdSelBar { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 12px; background: #2b1d1a; color: #fff; flex-wrap: wrap; }
+.cdSelBar strong { flex: 1; font-size: 13px; }
+.cdSelBar button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 9px; border: 0; background: rgba(255,255,255,.12) !important; color: #fff !important; box-shadow: none !important; font: 700 12.5px var(--font-main); height: auto; min-height: 0; }
+.cdSelBar button.danger { background: #e5484d !important; }
+.cdSelBar .cdSelClose { padding: 6px; background: transparent !important; }
+.cdProgress { position: relative; height: 22px; border-radius: 999px; background: rgba(43,29,26,.06); overflow: hidden; }
+.cdProgress span { position: absolute; inset: 0 auto 0 0; background: color-mix(in oklab, var(--acc) 35%, transparent); transition: width .3s ease; }
+.cdProgress small { position: relative; display: block; text-align: center; line-height: 22px; font-size: 11.5px; font-weight: 700; color: #5c4842; }
+.cdEmpty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 26px 10px; color: #a08880; text-align: center; margin: 0; font-size: 13.5px; }
+.cdEmpty p { margin: 0; }
+
+.cdGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.cdItem {
+  position: relative; display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 14px; cursor: pointer; user-select: none;
+  background: rgba(255,255,255,.62); border: 1px solid rgba(43,29,26,.06); transition: background .15s ease, border-color .15s ease, transform .15s ease;
+}
+.cdItem:hover { background: rgba(255,255,255,.9); border-color: rgba(43,29,26,.12); }
+.cdItem.sel { background: color-mix(in oklab, var(--acc) 10%, #fff); border-color: color-mix(in oklab, var(--acc) 55%, transparent); }
+.cdItem.drop { border-color: var(--acc); background: color-mix(in oklab, var(--acc) 16%, #fff); transform: scale(1.02); }
+.cdItem.folder { flex-direction: row; align-items: center; padding: 10px 8px 10px 12px; }
+.cdItem.folder .cdIcon { width: 38px; height: 38px; border-radius: 10px; background: #fdf1e3; color: #d98b2b; }
+.cdItem.folder.virtual .cdIcon { background: #efeafe; color: #7c5cf5; }
+.cdItem.file .cdIcon { height: 96px; border-radius: 10px; background: rgba(43,29,26,.04); overflow: hidden; }
+.cdItem.file .cdIcon img { width: 100%; height: 100%; object-fit: cover; }
+.cdIcon { display: grid; place-items: center; flex: none; }
+.cdName { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 1px; }
+.cdName strong { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cdName small { font-size: 11.5px; color: #8a726c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cdItem.file .cdName { padding-right: 22px; }
+.cdMore { position: absolute; right: 4px; bottom: 8px; width: 28px; height: 28px; min-height: 0; padding: 0; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent !important; box-shadow: none !important; color: #8a726c !important; opacity: 0; transition: opacity .15s ease; }
+.cdItem.folder .cdMore { position: static; }
+.cdItem:hover .cdMore, .cdItem.sel .cdMore, .cdMore:focus-visible { opacity: 1; }
+.cdMore:hover { background: rgba(43,29,26,.07) !important; }
+.cdCheck { position: absolute; left: 6px; top: 6px; z-index: 2; width: 20px; height: 20px; min-height: 0; padding: 0; display: grid; place-items: center; border-radius: 6px; border: 1.5px solid rgba(43,29,26,.25); background: rgba(255,255,255,.9) !important; box-shadow: none !important; color: #fff !important; opacity: 0; transition: opacity .15s ease; }
+.cdItem:hover .cdCheck, .cdItem.sel .cdCheck, .cdGrid:has(.sel) .cdCheck { opacity: 1; }
+.cdItem.sel .cdCheck { background: var(--acc) !important; border-color: var(--acc); }
+.cdItem.folder .cdCheck { top: 50%; transform: translateY(-50%); left: -4px; }
+
+.cdMenuBg { position: fixed; inset: 0; z-index: 900; }
+.cdMenu { position: fixed; min-width: 210px; padding: 6px; border-radius: 14px; background: rgba(255,255,255,.97); box-shadow: 0 22px 50px -18px rgba(43,29,26,.45), 0 0 0 1px rgba(43,29,26,.06); display: flex; flex-direction: column; animation: glassRise .18s var(--ease-out) both; }
+.cdMenu button { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 0; border-radius: 9px; background: transparent !important; box-shadow: none !important; color: #3a2722 !important; font: 600 13.5px var(--font-main); text-align: left; height: auto; min-height: 0; }
+.cdMenu button:hover { background: rgba(43,29,26,.06) !important; }
+.cdMenu button svg { color: #a08880; }
+.cdMenu button.danger, .cdMenu button.danger svg { color: #d93036 !important; }
+.mFilterList button.dangerTxt, .mFilterList button.dangerTxt svg { color: #d93036 !important; }
+.cdSheetTitle { margin: 0 0 6px; padding: 0 12px; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.cdNameForm { display: flex; flex-direction: column; gap: 12px; }
+.cdNameForm p { margin: 0; font-size: 13px; color: #8a726c; }
+.cdMove { display: flex; flex-direction: column; gap: 12px; }
+.cdTree { display: flex; flex-direction: column; gap: 2px; max-height: min(50vh, 420px); overflow-y: auto; padding: 4px; border-radius: 12px; background: rgba(255,255,255,.55); }
+.cdTreeRow { display: flex; align-items: center; gap: 9px; padding: 9px 12px; border: 0; border-radius: 9px; background: transparent !important; box-shadow: none !important; color: #3a2722 !important; font: 600 13.5px var(--font-main); text-align: left; height: auto; min-height: 0; }
+.cdTreeRow svg { color: #d98b2b; flex: none; }
+.cdTreeRow.active { background: color-mix(in oklab, var(--acc) 12%, #fff) !important; color: var(--acc) !important; }
+
+/* Téléphone : liste compacte, actions toujours visibles */
+.cdGrid.list { grid-template-columns: 1fr; gap: 6px; }
+.cdGrid.list .cdItem { flex-direction: row; align-items: center; padding: 9px 6px 9px 10px; min-height: 58px; }
+.cdGrid.list .cdItem.file .cdIcon { width: 40px; height: 40px; background: transparent; }
+.cdGrid.list .cdItem.folder .cdIcon { width: 40px; height: 40px; }
+.cdGrid.list .cdName strong { font-size: 14.5px; }
+.cdGrid.list .cdName small { font-size: 12px; }
+.cdGrid.list .cdItem.file .cdName { padding-right: 0; }
+.cdGrid.list .cdMore { position: static; opacity: 1; width: 36px; height: 36px; }
+.cdGrid.list .cdCheck { display: none; }
+.cdGrid.list .cdItem.sel .cdIcon { box-shadow: 0 0 0 2px var(--acc); border-radius: 10px; }
+@media (max-width: 760px) {
+  .cdTools .btnSecondary span { display: none; }
+  .cdBar { flex-direction: column; align-items: stretch; }
+  .cdSearch input { width: 100%; }
+  .cdHead h2 { font-size: 17px; }
+}
+.cdGrid:not(.list) { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+.cdGrid:not(.list) .cdItem.folder { padding-right: 10px; }
+.cdGrid:not(.list) .cdItem.folder .cdMore { position: absolute; right: 4px; top: 50%; bottom: auto; transform: translateY(-50%); background: rgba(255,255,255,.95) !important; }
+.cdCrumb, .cdMore, .cdCheck, .cdTreeRow, .cdMenu button { border-color: transparent !important; }
+.cdCrumb.drop { border-color: var(--acc) !important; }
+.cdCheck { border: 1.5px solid rgba(43,29,26,.25) !important; }
+.cdItem.sel .cdCheck { border-color: var(--acc) !important; }
+.cdGrid .cdItem.folder .cdCheck { left: 4px; top: 4px; transform: none; width: 18px; height: 18px; }

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { isMysqlMode, mysqlQuery, mysqlTransaction } from "./mysql.mjs";
 import { HttpError, type AuthenticatedUser } from "./auth";
 import { canUserAccessDocument, uploadDocument } from "./documents";
+import { defaultFolderForDocType } from "./client-folder";
 
 /** Emplacements de pièces d'un dossier élève. */
 export const CLIENT_FILE_TYPES = ["id_card", "companion_license", "other"] as const;
@@ -101,6 +102,14 @@ export async function uploadClientFile(
   if (isMysqlMode()) {
     await mysqlTransaction(async (conn) => {
       await conn.execute("UPDATE documents SET doc_type = ? WHERE id = ?", [m.docType, doc.id]);
+      // Rangement : même dossier que la version remplacée, sinon le dossier type (Identité…).
+      let folder: string | null = null;
+      if (m.replaceIds.length) {
+        const [prev] = await conn.execute("SELECT folder_id FROM documents WHERE id = ? AND client_id = ? LIMIT 1", [m.replaceIds[0], clientId]);
+        folder = ((prev as Record<string, unknown>[])[0]?.folder_id as string | null) ?? null;
+      }
+      folder ??= await defaultFolderForDocType(clientId, m.docType);
+      if (folder) await conn.execute("UPDATE documents SET folder_id = ? WHERE id = ?", [folder, doc.id]);
       if (m.replaceIds.length) {
         const marks = m.replaceIds.map(() => "?").join(",");
         await conn.execute(

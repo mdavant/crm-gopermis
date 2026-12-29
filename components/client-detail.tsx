@@ -5,6 +5,7 @@ import { categoryOf } from "../lib/client-categories";
 import { api, type Detail, type Catalog, type Booking } from "../lib/api-types";
 import { ClientDocuments, ClientHoursSummary } from "./client-documents";
 import { ClientFiles } from "./client-files";
+import { ClientDrive } from "./client-drive";
 import { quote } from "../domain/pricing";
 import { Schedule } from "./schedule";
 import { ClientEditor } from "./client-editor";
@@ -156,6 +157,7 @@ export function ClientDetail({
         <Schedule can={can} detail={d} reload={reload} />
       )}
       <div className="detailGrid">
+        {can("documents.read") && <ClientDrive d={d} can={can} />}
         <ClientHoursSummary d={d} bookings={clientBookings} />
         {(can("documents.read") || can("documents.write")) && <ClientFiles d={d} can={can} bookings={clientBookings} />}
         {(can("documents.read") || can("documents.write")) && (

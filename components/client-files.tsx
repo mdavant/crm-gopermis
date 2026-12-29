@@ -64,11 +64,11 @@ const TYPE_LABEL: Record<FileType, string> = {
 
 const fmtSize = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} Ko` : `${(n / 1024 / 1024).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Mo`);
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
-const isImage = (f: { mimeType: string; name: string }) => /^image\/(jpe?g|png|webp|gif)$/i.test(f.mimeType) || /\.(jpe?g|png|webp|gif)$/i.test(f.name);
-const isPdf = (f: { mimeType: string; name: string }) => f.mimeType === "application/pdf" || /\.pdf$/i.test(f.name);
+export const isImage = (f: { mimeType: string; name: string }) => /^image\/(jpe?g|png|webp|gif)$/i.test(f.mimeType) || /\.(jpe?g|png|webp|gif)$/i.test(f.name);
+export const isPdf = (f: { mimeType: string; name: string }) => f.mimeType === "application/pdf" || /\.pdf$/i.test(f.name);
 
 /** Photos de téléphone : réduites (≈ 2400 px, JPEG) pour un envoi rapide. */
-async function shrinkImage(file: File): Promise<File> {
+export async function shrinkImage(file: File): Promise<File> {
   if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size < 2.5 * 1024 * 1024) return file;
   try {
     const bmp = await createImageBitmap(file);
@@ -439,7 +439,7 @@ export function ClientFiles({ d, can, bookings }: { d: Detail; can: (p: string) 
 }
 
 /** Aperçu plein écran (image, PDF) — le bouton retour du téléphone le ferme. */
-function FileViewer({ file, mobile, onClose }: { file: Viewable; mobile: boolean; onClose: () => void }) {
+export function FileViewer({ file, mobile, onClose }: { file: Viewable; mobile: boolean; onClose: () => void }) {
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   useEffect(() => {

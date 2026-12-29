@@ -1,5 +1,6 @@
 import { importDocument, importPlan } from "../../../server/import";
 import { listClientFiles, uploadClientFile, setClientFileType } from "../../../server/client-files";
+import { getClientExplorer, clientFolderOp } from "../../../server/client-folder";
 import { generateClientDocument, generateRentalForBooking, listClientGeneratedDocuments } from "../../../server/generated-docs";
 import * as drive2 from "../../../server/drive-v2";
 import { NextResponse } from "next/server";
@@ -225,6 +226,15 @@ async function handle(
     if (path[0] === "clients" && path[2] === "generate" && path.length === 3 && isPost) {
       const u = await requireUser("documents.write");
       return NextResponse.json(await generateClientDocument(path[1], await json(), u.id), { status: 201 });
+    }
+    if (path[0] === "clients" && path[2] === "explorer" && path.length === 3) {
+      if (!isPost) {
+        const u = await requireUser("documents.read");
+        const canWrite = u.permissions.includes("documents.write") || u.permissions.includes("admin.full");
+        return NextResponse.json(await getClientExplorer(path[1], u, canWrite));
+      }
+      const u = await requireUser("documents.write");
+      return NextResponse.json(await clientFolderOp(path[1], await json(64000), u));
     }
     if (path[0] === "clients" && path[2] === "files" && path.length === 3) {
       if (!isPost) {

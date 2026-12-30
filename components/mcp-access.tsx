@@ -12,6 +12,7 @@ type Token = {
   expires_at: string | null;
   last_used_at: string | null;
   revoked_at: string | null;
+  connection_type: "personal" | "oauth";
 };
 type Created = { id: string; token: string; name: string; scope: "read" | "write" };
 
@@ -36,7 +37,7 @@ function CopyButton({ text, label = "Copier" }: { text: string; label?: string }
   );
 }
 
-/** Profil → création et révocation des jetons de connexion MCP (Claude Code). */
+/** Profil → ChatGPT (OAuth) et jetons personnels Claude, révocables séparément. */
 export function McpAccess() {
   const [tokens, setTokens] = useState<Token[]>([]);
   const [name, setName] = useState("Claude Code");
@@ -45,6 +46,7 @@ export function McpAccess() {
   const [created, setCreated] = useState<Created | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [chatGptReady, setChatGptReady] = useState<boolean | null>(null);
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const endpoint = `${origin}/api/mcp`;
 
@@ -54,6 +56,13 @@ export function McpAccess() {
       .catch((e) => setError((e as Error).message));
   }, []);
   useEffect(load, [load]);
+  useEffect(() => {
+    let active = true;
+    fetch("/.well-known/oauth-authorization-server")
+      .then((r) => { if (active) setChatGptReady(r.ok); })
+      .catch(() => { if (active) setChatGptReady(false); });
+    return () => { active = false; };
+  }, []);
 
   const create = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -90,8 +99,23 @@ export function McpAccess() {
   return (
     <div className="profileCard mcpCard">
       <h3 className="sectionSubHeading">
-        <Bot size={16} /> Connexion Claude Code (MCP)
+        <Bot size={16} /> Connexions IA (MCP)
       </h3>
+      <h4>ChatGPT</h4>
+      <p className="helperText">
+        Ajoutez une app dans ChatGPT avec cette URL et l’authentification OAuth, puis connectez-vous au CRM.
+        Vous choisirez les droits à accorder. L’accès ChatGPT et les jetons Claude se révoquent séparément.
+      </p>
+      <div className="mcpCode">
+        <code>{endpoint}</code>
+        <CopyButton text={endpoint} label="Copier l’URL ChatGPT" />
+      </div>
+      <p className="helperText">
+        {chatGptReady === null ? "Vérification de la connexion ChatGPT…" : chatGptReady
+          ? "Connexion OAuth disponible. Demandez à l’administrateur les identifiants de l’app à renseigner dans ChatGPT."
+          : "Connexion ChatGPT à configurer par l’administrateur. La connexion Claude ci-dessous reste disponible."}
+      </p>
+      <h4>Claude Code</h4>
       <p className="helperText">
         Reliez le CRM à Claude Code pour consulter et gérer le planning, les élèves et leurs séances en langage naturel
         (« planifie Hayet jeudi à 10 h avec Karim », « qui a cours demain ? »). Claude agit avec <strong>vos</strong> droits ; un
@@ -174,7 +198,7 @@ export function McpAccess() {
               <div className="mcpTokenMain">
                 <strong>{t.name}</strong>
                 <span>
-                  gpk_…{t.token_hint} · {t.scope === "write" ? "lecture et écriture" : "lecture seule"} · expire : {t.expires_at ? new Date(t.expires_at).toLocaleDateString("fr-FR", { day: "2-digit", month: "short", year: "numeric" }) : "jamais"}
+                  {t.connection_type === "oauth" ? "ChatGPT · OAuth" : `gpk_…${t.token_hint}`} · {t.scope === "write" ? "lecture et écriture" : "lecture seule"} · expire : {t.expires_at ? new Date(t.expires_at).toLocaleDateString("fr-FR", { day: "2-digit", month: "short", year: "numeric" }) : "jamais"}
                 </span>
                 <span>Dernière utilisation : {t.last_used_at ? fmt(t.last_used_at) : "jamais"}</span>
               </div>
